@@ -80,7 +80,7 @@ export function seedData() {
       const category = inferCategory(title);
       const format = title.includes(' vs ') ? 'X vs Y' : title.startsWith('Why') ? 'Why?' : /\d/.test(title) ? 'Number shock' : 'What happened?';
       return {
-        id: `pipeline-${index + 1}`, dayNumber: index + 1, title, hook, stage,
+        id: `pipeline-${index + 1}`, dayNumber: index + 1, title, hook, stage, origin: 'starter', hidden: false,
         category, format, script: '', source1: '', source2: '',
         factCheckStatus: index === 0 ? 'two_sources' : 'not_started',
         visualNotes: '10-12 different scenes. No repeated visual. Hook in the first second.',

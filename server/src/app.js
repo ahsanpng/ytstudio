@@ -901,6 +901,7 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
       source1: String(req.body.source1 || ''), source2: String(req.body.source2 || ''),
       stage: PIPELINE_STAGES.includes(req.body.stage) ? req.body.stage : 'idea',
       notes: String(req.body.notes || ''), videoId: null, updatedAt: now(),
+      origin: ['starter','user','watched_account','ai','template'].includes(req.body.origin) ? req.body.origin : 'user', hidden: Boolean(req.body.hidden),
       checklist: cleanChecklist(req.body.checklist)
     };
     item.factCheckStatus = factStatus(item.source1, item.source2, req.body.factCheckStatus);
@@ -910,7 +911,7 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
   }));
   app.put('/api/pipeline/:id', route(async (req, res) => {
     const { item } = await findPipeline(req, req.params.id);
-    const allowed = ['title', 'hook', 'script', 'category', 'format', 'visualNotes', 'thumbnailText', 'targetSeconds', 'source1', 'source2', 'factCheckStatus', 'stage', 'notes', 'checklist'];
+    const allowed = ['title', 'hook', 'script', 'category', 'format', 'visualNotes', 'thumbnailText', 'targetSeconds', 'source1', 'source2', 'factCheckStatus', 'stage', 'notes', 'checklist', 'hidden'];
     for (const key of allowed) if (key in req.body) item[key] = req.body[key];
     if (!PIPELINE_STAGES.includes(item.stage)) throw new Error('Invalid pipeline stage.');
     if (!CATEGORIES.includes(item.category)) item.category = 'Science';

@@ -20,6 +20,32 @@ their own workspace, videos, channel connection, settings, and secrets.
 Bulk flow: add many videos → preview exact schedule → approve → cron posts
 due approved videos automatically when channel, test, and storage are ready.
 
+## Page map
+
+- **Home:** next step, “Watch another account”, “Paste a post link”, Automation status, setup progress, counts, and blockers.
+- **1 Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, and see found posts. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
+- **2 Create:** AI jobs grouped as Waiting, Writing script, Making video, Ready to review, and Blocked, with script preview, copyright/fact status, blocker, and one next action.
+- **3 Review:** phone preview, edit title/description/tags/cover/file, copyright and licence checks, fact status, Approve/Reject.
+- **4 Schedule:** ready/scheduled/uploaded/failed/needs-check queue, bulk import, schedule preview/confirm, and 14-day calendar.
+- **Automation:** pause/resume, run now, auto-create, auto-approve safety limits, posting rules, full chain status, blockers, and activity.
+- **Setup:** ordered wizard — account, database, YouTube, AI key, video maker, storage/timer, private test — with grouped masked secret keys.
+- **Settings:** Posting, AI creation, Copyright safety, Automation, and Account controls.
+- **More tools:** optional Idea finder, Script editor, Production board, Numbers, and Activity. Starter ideas are pre-loaded topics, not live trends or fetched account posts; template variations are labelled “Template, not AI”.
+
+## Activity-flow map
+
+1. **Onboarding:** signup → Setup checklist → Watch another account or paste post → Create → Review → Schedule.
+2. **Watch account:** choose platform → enter handle/link/ID → save → first check → Found posts → create/auto-create.
+3. **Paste post:** paste URL → fetch topic/details → confirm topic → AI creates original package → copyright/fact check → Review.
+4. **Bulk import:** paste/upload → validate → preview row errors → confirm import → preview schedule → confirm schedule.
+5. **AI creation:** waiting → analyzing topic → writing script → scenes/visuals → voice/captions → making MP4 → ready/blocked with fix.
+6. **Copyright/facts:** run → score/findings → fix each issue → rerun → pass/manual review/blocked.
+7. **Review:** preview → edit → checks → approve/reject → schedule.
+8. **Upload:** ready → scheduled → uploading → uploaded/failed/needs check. Uncertain uploads are not blind-retried.
+9. **Setup:** each step shows why, status, action, success tick, and next step.
+10. **Settings/secrets:** change → validate → save → confirmation → Activity log. Secrets stay masked; test/replace/delete are explicit.
+11. **Recovery:** missing setup, platform authorization limits, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
+
 ## Beginner setup
 
 1. Deploy to Vercel (settings below).
