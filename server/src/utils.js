@@ -31,7 +31,15 @@ export const DEFAULT_SETTINGS = {
   contentCategories: CATEGORIES, contentFormats: FORMATS,
   targetDurationSeconds: 26, wordsPerMinute: 158, minScenes: 10, maxScenes: 12,
   maxSceneSeconds: 3, factCheckSourcesRequired: 2, qualityThreshold: 70,
-  notifyOnFailure: true, notifyOnUpload: true
+  notifyOnFailure: true, notifyOnUpload: true,
+  watcherEnabled: true, watcherCheckIntervalMinutes: 360, watcherMaxPostsPerCheck: 10,
+  watcherAutoCreateDraft: true, watcherAutoApprove: false, watcherRequireFactCheck: true, watcherAutoGenerate: true,
+  watcherVisualStyle: 'Stylized illustration, navy background, off-white shapes, one amber accent, no text in images',
+  aiProvider: 'template', aiModel: '', aiBaseUrl: '', aiTemperature: 0.7, aiMaxTokens: 1600,
+  renderProvider: 'manual', imageProvider: '', ttsProvider: '', voiceName: '',
+  copyrightMaxAllowedRisk: 69, copyrightAutoApproveMaxRisk: 29,
+  copyrightRequireManualReview: true, copyrightRequireLicenceNotes: true,
+  copyrightRequireAttribution: true, copyrightRequireDisclosure: true
 };
 
 export const YOUTUBE_CATEGORY_IDS = {

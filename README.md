@@ -99,3 +99,121 @@ npm run build
 - Inspect `failed` / `needs_check` items in Publish before retrying.
 - Keep the deployed URL private or use Vercel Deployment Protection as an
   extra layer; app login still protects every workspace.
+
+## Source Watcher + AI Video Factory
+
+The Watcher is designed for **third-party source accounts as topic discovery
+and inspiration only**:
+
+- Extract the topic/facts only.
+- Create a new angle, original script, new visuals, voice, music, captions,
+  thumbnail, and metadata.
+- Never download, reuse, or closely recreate source footage, images, music,
+  script, thumbnail, or distinctive presentation.
+- Fact-check from independent reliable sources.
+- Pass the copyright similarity gate before approval/upload.
+- Add attribution where appropriate. Attribution is not a licence.
+
+Add TikTok, YouTube, Instagram, or Facebook sources with handle, account ID,
+profile URL, interval, filters, max posts, auto-create, and auto-approve
+(default off). Manual single/bulk post URL import works for all four
+platforms and is the fallback when account monitoring needs authorization.
+Only official API/RSS/oEmbed routes are used; there is no scraping or
+access-control bypass.
+
+### Platform setup and limits
+
+- **YouTube:** a channel ID (`UC...`) can use the public RSS feed fallback.
+  Handle resolution, duration, and statistics need `YOUTUBE_API_KEY` from a
+  Google Cloud project with YouTube Data API v3 enabled.
+- **Instagram/Facebook:** Meta Graph API checks Instagram professional
+  accounts and Facebook Pages you manage/authorize with `META_ACCESS_TOKEN`
+  (plus `META_APP_ID`/`META_APP_SECRET` for oEmbed where allowed). Public
+  third-party accounts cannot be monitored without authorization/API access;
+  use manual URL import.
+- **TikTok:** Display API/Login Kit checks an authorized account with
+  `TIKTOK_ACCESS_TOKEN` (client key/secret are stored for setup). Third-party
+  account monitoring needs TikTok Research API approval; use manual URL
+  import/oEmbed where allowed.
+- Fetched posts are normalized and deduplicated per user by platform +
+  external ID/URL. Check-now, check-all, filters, max posts, pause, interval,
+  error recording, and exponential backoff are supported. Cron checks due
+  sources and polls rendering jobs.
+
+### AI, render, and upload flow
+
+Choose **template, OpenAI, Gemini, or custom OpenAI-compatible** in Control,
+set the model/base URL/temperature/max tokens, and save `AI_API_KEY` in Setup
+Secrets. Without a key/provider, a clearly labelled local template draft is
+generated; it is never called AI-generated. Packages include hook, 50-80 word
+script, 10-12 scenes (each <=3s), visual prompts, <=5-word overlay text,
+title/description/tags, pinned comment, thumbnail text, caption SRT,
+fact-check queries, safety notes, attribution, transformation rules, and the
+copyright report.
+
+Rendering needs an external worker because Vercel serverless is not a
+long-running ffmpeg/AI video renderer. Save `RENDER_WORKER_URL` and
+`RENDER_WORKER_SECRET` in Setup. Contract:
+
+```http
+POST {RENDER_WORKER_URL}/jobs
+Authorization: Bearer <RENDER_WORKER_SECRET>
+{ "jobId": "...", "ownerId": "...", "callbackUrl": "https://.../api/render/callback",
+  "package": { "script": "...", "scenes": [], "captionSrt": "...", "metadata": {} } }
+
+GET {RENDER_WORKER_URL}/jobs/{externalJobId}
+-> { "status": "rendering|rendered|failed|needs_check", "fileUrl": "https://.../short.mp4",
+     "assetLicences": { "visuals": "...", "music": "...", "voice": "...", "fonts": "..." } }
+
+POST /api/render/callback
+Authorization: Bearer <RENDER_WORKER_SECRET>
+{ "ownerId": "...", "jobId": "...", "fileUrl": "https://.../short.mp4",
+  "assetLicences": { "music": "...", "voice": "...", "fonts": "..." } }
+```
+
+Without a worker, jobs stop honestly at `render_queued`; attach a rendered
+HTTPS MP4 URL manually. Rendered jobs create a Publish Control draft with
+attribution and AI-disclosure defaults. Auto-approve (default off) requires
+rendered file + fact-check sources + low copyright risk. Cron uploads only
+when YouTube is connected, the private test passed, a durable file exists,
+and copyright gates pass. Uncertain uploads become `needs_check`.
+
+## Copyright Check
+
+The checker runs after AI/template package generation, again before
+approval/scheduling/upload, and manually from AI job detail or Publish
+Control. It reports a 0-100 risk score, Low/Medium/High/Blocked level,
+itemized findings, exact fixes, checked time, checker version, and stored
+history per job/video.
+
+Checks include n-gram/Jaccard similarity and longest copied phrase against
+source caption/description/transcript, repeated phrases, source media
+URL/hash reuse, visuals/music/voice/font licence notes, attribution,
+AI/synthetic disclosure, reused/template risk, trademark/logo/person-likeness
+review fields, original-angle confirmation, and independent fact-check.
+
+Control Center gates: maximum allowed risk (default 69), auto-approve maximum
+(default 29), manual review for medium/high, licence-note, attribution, and
+disclosure requirements. High/blocked risk cannot auto-approve or auto-upload.
+Manual override above the limit requires explicit acknowledgement and is
+recorded in the activity log.
+
+Optional external provider: save `COPYRIGHT_PROVIDER_URL` and
+`COPYRIGHT_PROVIDER_API_KEY` in Setup Secrets. The app sends:
+
+```http
+POST {COPYRIGHT_PROVIDER_URL}
+Authorization: Bearer <COPYRIGHT_PROVIDER_API_KEY>
+{ "version": 1, "subject": {}, "candidate": {}, "source": {}, "assets": {}, "localReport": {} }
+
+-> { "id": "...", "score": 0, "level": "low|medium|high|blocked",
+     "findings": [{ "code": "...", "severity": "medium", "points": 10,
+                    "title": "...", "detail": "...", "fix": "..." }] }
+```
+
+If no provider is configured, local checks still run and the UI says the
+external fingerprint/Content ID check is not configured. After upload, claim
+status starts as `not_checked`; update it from YouTube Studio/API in Publish
+Control. **The checker reduces risk but cannot guarantee no claim, Content ID
+match, strike, or rights-holder action.** Never reuse source footage, music,
+script, images, or thumbnail without a licence.

@@ -5,7 +5,7 @@ import './styles.css';
 
 const VIEWS = [
   ['today', 'Today'], ['ideas', 'Idea Lab'], ['script', 'Script Room'], ['board', 'Board'],
-  ['publish', 'Publish'], ['calendar', 'Calendar'], ['insights', 'Insights'],
+  ['publish', 'Publish'], ['watcher', 'Watcher'], ['calendar', 'Calendar'], ['insights', 'Insights'],
   ['setup', 'Setup'], ['control', 'Control']
 ];
 const STAGES = ['idea', 'script', 'fact_check', 'visuals_voice', 'render', 'self_check', 'approval', 'scheduled', 'uploaded'];
@@ -231,6 +231,7 @@ function App() {
         {view === 'script' && <ScriptRoom {...shared} />}
         {view === 'board' && <Board {...shared} />}
         {view === 'publish' && <Publish {...shared} />}
+        {view === 'watcher' && <Watcher {...shared} />}
         {view === 'calendar' && <Calendar {...shared} />}
         {view === 'insights' && <Insights {...shared} />}
         {view === 'setup' && <Setup {...shared} />}
@@ -332,6 +333,14 @@ function Today({ data, setView, post, setSelectedPipelineId }) {
               <span>→</span>
             </button>
           ))}
+        </article>
+        <article className="card">
+          <h2>Source Watcher</h2>
+          <Bar label="Sources" value={data.watcher.sources} max={Math.max(4, data.watcher.sources)} />
+          <Bar label="Posts" value={data.watcher.posts} max={Math.max(10, data.watcher.posts)} tone="lime" />
+          <Bar label="AI jobs" value={data.watcher.jobs} max={Math.max(10, data.watcher.jobs)} tone="ink" />
+          <p className="muted">Next check: {data.watcher.nextCheckAt ? fmtDate(data.watcher.nextCheckAt) : 'not scheduled'} · {data.watcher.rendered} rendered · {data.watcher.queuedForRender} waiting for render · copyright low {data.watcher.copyright?.low || 0}, medium {data.watcher.copyright?.medium || 0}, high/blocked {(data.watcher.copyright?.high || 0) + (data.watcher.copyright?.blocked || 0)}</p>
+          <button className="secondary" onClick={() => setView('watcher')}>Open Source Watcher</button>
         </article>
         <article className="card">
           <h2>Blockers</h2>
@@ -549,6 +558,121 @@ function PageHead({ eyebrow, title, text }) {
   return <section className="pageHead"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{text}</p></section>;
 }
 
+
+function CopyrightPanel({ title, report, history, assets, providerConfigured, claim, onRun, onSaveAssets, onSaveClaim }) {
+  const defaults = {
+    visuals: '', music: '', voice: '', fonts: '', trademarkReview: '',
+    personLikenessReview: '', originalAngleConfirmed: false,
+    independentFactCheckConfirmed: false
+  };
+  const [form, setForm] = useState({ ...defaults, ...(assets || {}) });
+  const [claimForm, setClaimForm] = useState({
+    status: claim?.status || 'not_checked', detail: claim?.detail || ''
+  });
+  useEffect(() => setForm({ ...defaults, ...(assets || {}) }), [JSON.stringify(assets || {})]);
+  useEffect(() => setClaimForm({ status: claim?.status || 'not_checked', detail: claim?.detail || '' }),
+    [claim?.status, claim?.detail]);
+  const set = (key, value) => setForm({ ...form, [key]: value });
+  const tone = !report ? 'warn' : report.level === 'low' ? 'good'
+    : report.level === 'medium' ? 'warn' : 'bad';
+  return (
+    <section className="copyrightPanel">
+      <div className="cardHead">
+        <div><p className="eyebrow">COPYRIGHT CHECK</p><h3>{title || 'Copyright risk'}</h3></div>
+        {report ? <Pill tone={tone}>{report.level} · {report.score}/100</Pill> : <Pill tone="warn">not checked</Pill>}
+      </div>
+      <p className="muted">
+        Risk check only — it cannot guarantee no claim, Content ID match, strike, or rights-holder action.
+        {providerConfigured
+          ? ' External fingerprint/Content ID-like provider is configured.'
+          : ' External fingerprint/Content ID check not configured; local checks still run.'}
+      </p>
+      {report ? (
+        <>
+          <Bar label="Risk score" value={report.score} max={100} tone={report.level === 'low' ? 'lime' : ''} />
+          <small>Checked {fmtDate(report.checkedAt)} · {report.checkerVersion} · provider {report.provider?.status || 'not run'}</small>
+          {report.similarity && (
+            <p className="muted">Longest copied phrase: {report.similarity.longestCopiedWords} words ·
+              text similarity {Math.round((report.similarity.jaccard3 || 0) * 100)}%</p>
+          )}
+          <div className="findingList">
+            {(report.findings || []).map((finding, index) => (
+              <article className={`finding ${finding.severity}`} key={`${finding.code}-${index}`}>
+                <strong>{finding.title} <small>+{finding.points}</small></strong>
+                <p>{finding.detail}</p>
+                <small><b>Fix:</b> {finding.fix}</small>
+              </article>
+            ))}
+            {!report.findings?.length && <p className="muted">No local findings. This is not clearance.</p>}
+          </div>
+        </>
+      ) : <p className="muted">Run the check before approval, scheduling, or upload.</p>}
+
+      <h4>Licence and transformation record</h4>
+      <div className="formGrid">
+        {['visuals', 'music', 'voice', 'fonts'].map(key => (
+          <label key={key}>{key[0].toUpperCase() + key.slice(1)} source / licence
+            <input value={form[key] || ''} onChange={e => set(key, e.target.value)}
+              placeholder="Original, provider, licence, or permission" /></label>
+        ))}
+        <label>Trademark / logo review<input value={form.trademarkReview || ''}
+          onChange={e => set('trademarkReview', e.target.value)}
+          placeholder="No logos/brand marks, or permission recorded" /></label>
+        <label>Person likeness review<input value={form.personLikenessReview || ''}
+          onChange={e => set('personLikenessReview', e.target.value)}
+          placeholder="No real face/voice/likeness imitated" /></label>
+      </div>
+      <label className="inlineCheck"><input type="checkbox" checked={Boolean(form.originalAngleConfirmed)}
+        onChange={e => set('originalAngleConfirmed', e.target.checked)} />
+        New angle and presentation confirmed: topic/facts only; original script, visuals, voice, music, captions, thumbnail, and metadata.</label>
+      <label className="inlineCheck"><input type="checkbox" checked={Boolean(form.independentFactCheckConfirmed)}
+        onChange={e => set('independentFactCheckConfirmed', e.target.checked)} />
+        Facts checked from independent reliable sources, not only the source creator.</label>
+      <div className="buttonRow">
+        <button className="primary" onClick={onRun}>Run copyright check</button>
+        <button className="secondary" onClick={() => onSaveAssets(form)}>Save licence record + rerun</button>
+      </div>
+
+      {claim && (
+        <div className="claimBox">
+          <h4>YouTube claim / Content ID status</h4>
+          <p className="muted">After upload this starts as “not checked”. Do not treat it as cleared until YouTube Studio/API reports the status.</p>
+          <div className="formGrid">
+            <label>Status<select value={claimForm.status}
+              onChange={e => setClaimForm({ ...claimForm, status: e.target.value })}>
+              <option value="not_checked">Not checked</option>
+              <option value="no_claim_reported">No claim reported by YouTube</option>
+              <option value="claim_reported">Claim reported</option>
+              <option value="blocked">Blocked</option>
+              <option value="disputed">Disputed</option>
+              <option value="released">Released</option>
+            </select></label>
+            <label>Detail<input value={claimForm.detail}
+              onChange={e => setClaimForm({ ...claimForm, detail: e.target.value })}
+              placeholder="Studio/API detail, claimant, or dispute note" /></label>
+          </div>
+          <button className="secondary" onClick={() => onSaveClaim(claimForm)}>Save claim status</button>
+          {claim.checkedAt && <small> Last updated {fmtDate(claim.checkedAt)}</small>}
+        </div>
+      )}
+
+      {(history || []).length > 1 && (
+        <details><summary>Copyright history ({history.length})</summary>
+          {[...history].reverse().map((entry, index) => (
+            <div className="activityRow" key={index}>
+              <Pill tone={entry.level === 'low' ? 'good' : entry.level === 'medium' ? 'warn' : 'bad'}>
+                {entry.level} {entry.score}/100</Pill>
+              <span>{entry.provider?.status || 'local'} · {entry.findings?.length || 0} findings</span>
+              <small>{fmtDate(entry.checkedAt)}</small>
+            </div>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
+
 function Publish(props) {
   const { data, post, put, act, api, selectedVideoId, setSelectedVideoId, bulkIds, setBulkIds, setToast, token } = props;
   const video = data.videos.find(v => v.id === selectedVideoId) || data.videos[0];
@@ -747,8 +871,19 @@ function Publish(props) {
               <strong>Upload gate</strong>
               <p>Approved exact video + connected channel + private test passed + durable file. Uncertain result becomes needs_check; never blind-retry.</p>
             </div>
+            <CopyrightPanel title="Publish copyright gate" report={video.copyrightReport}
+              history={video.copyrightHistory} assets={video.copyrightAssets}
+              providerConfigured={data.system.watcher.copyrightProvider}
+              claim={{ status: video.youtubeClaimStatus, detail: video.youtubeClaimDetail, checkedAt: video.youtubeClaimCheckedAt }}
+              onRun={() => post(`/api/videos/${video.id}/copyright-check`, {}, 'Copyright check completed.')}
+              onSaveAssets={assets => put(`/api/videos/${video.id}/copyright-assets`, { copyrightAssets: assets }, 'Licence record saved and copyright check rerun.')}
+              onSaveClaim={claim => put(`/api/videos/${video.id}/youtube-claim`, claim, 'YouTube claim status saved.')} />
             <div className="buttonRow">
-              <button className="secondary" onClick={() => post(`/api/videos/${video.id}/approve`, {}, 'Approved and scheduled privately.')}>Approve + schedule</button>
+              <button className="secondary" onClick={() => post(`/api/videos/${video.id}/approve`, {
+                copyrightOverrideAcknowledgement: ['high', 'blocked'].includes(video.copyrightReport?.level)
+                  ? confirm(`Copyright risk is ${video.copyrightReport.score}/100 (${video.copyrightReport.level}). Override only if you reviewed every finding. Continue?`)
+                  : undefined
+              }, 'Approved and scheduled privately.')}>Approve + schedule</button>
               <button className="ghost" onClick={() => post(`/api/videos/${video.id}/back-to-draft`, {}, 'Moved back to draft.')}>Back to draft</button>
               <button className="ghost" onClick={() => post(`/api/videos/${video.id}/duplicate`, {}, 'Draft duplicated.')}>Duplicate</button>
               <button className="danger" onClick={() => { if (confirm('Delete this video?')) act(`/api/videos/${video.id}`, { method: 'DELETE' }, 'Video deleted.'); }}>Delete</button>
@@ -770,6 +905,305 @@ function Publish(props) {
     </>
   );
 }
+
+
+function Watcher(props) {
+  const { data, post, put, act, api, setToast, setView } = props;
+  const emptySource = {
+    platform: 'youtube', name: '', handle: '', accountId: '', profileUrl: '',
+    checkIntervalMinutes: data.settings.watcherCheckIntervalMinutes || 360,
+    enabled: true, autoCreateDraft: data.settings.watcherAutoCreateDraft !== false,
+    autoApprove: Boolean(data.settings.watcherAutoApprove),
+    maxPostsPerCheck: data.settings.watcherMaxPostsPerCheck || 10,
+    includeKeywords: '', excludeKeywords: ''
+  };
+  const [form, setForm] = useState(emptySource);
+  const [editingId, setEditingId] = useState('');
+  const [urls, setUrls] = useState('');
+  const [importSourceId, setImportSourceId] = useState('');
+  const [selectedJobId, setSelectedJobId] = useState('');
+  const [fact, setFact] = useState({ source1: '', source2: '' });
+  const [fileUrl, setFileUrl] = useState('');
+  const sources = data.sources || [];
+  const posts = data.sourcePosts || [];
+  const jobs = data.aiJobs || [];
+  const selectedJob = jobs.find(job => job.id === selectedJobId) || jobs[0] || null;
+  const selectedPost = selectedJob ? posts.find(post => post.id === selectedJob.sourcePostId) : null;
+  useEffect(() => {
+    if (selectedJob) setFact({ source1: selectedJob.source1 || '', source2: selectedJob.source2 || '' });
+  }, [selectedJob?.id]);
+  const set = (key, value) => setForm({ ...form, [key]: value });
+  const saveSource = async event => {
+    event.preventDefault();
+    const body = {
+      ...form,
+      includeKeywords: form.includeKeywords,
+      excludeKeywords: form.excludeKeywords
+    };
+    if (editingId) await put(`/api/sources/${editingId}`, body, 'Source account updated.');
+    else await post('/api/sources', body, 'Source account added.');
+    setForm(emptySource); setEditingId('');
+  };
+  const platformHelp = {
+    youtube: 'Channel ID (UC...) works with RSS. Handle lookup needs YOUTUBE_API_KEY.',
+    instagram: 'Use the Instagram professional account ID connected to your Meta app. Public third-party handles cannot be monitored without authorization.',
+    facebook: 'Use a Facebook Page ID you manage. Public third-party pages cannot be monitored without authorization.',
+    tiktok: 'Authorized account videos need TikTok Login Kit/Display API token. Third-party monitoring needs Research API approval.'
+  };
+  return (
+    <>
+      <PageHead eyebrow="SOURCE WATCHER + AI VIDEO FACTORY" title="Posts in. Original Shorts out."
+        text="Use third-party accounts for topic discovery and inspiration only. Extract topic/facts, then create a new angle with original script, visuals, voice, music, captions, thumbnail, and metadata. Never download, reuse, or closely recreate source footage, images, music, script, thumbnail, or distinctive presentation." />
+      <section className="bento watcherStats">
+        <article className="card center"><Ring value={Math.min(100, data.watcher.enabledSources * 25)} label="active sources" />
+          <p><strong>{data.watcher.sources}</strong> sources · {data.watcher.posts} posts fetched</p></article>
+        <article className="card"><h2>AI jobs</h2>
+          {Object.entries(data.watcher.byStage).length
+            ? Object.entries(data.watcher.byStage).map(([stage, count]) => (
+              <Bar key={stage} label={stage.replaceAll('_', ' ')} value={count} max={Math.max(5, count)} tone="lime" />))
+            : <p className="muted">No AI jobs yet. Import a post URL to test the factory.</p>}
+        </article>
+        <article className="card"><h2>Next check</h2>
+          <p className="bigStat">{data.watcher.nextCheckAt ? fmtDate(data.watcher.nextCheckAt) : 'Not scheduled'}</p>
+          <p className="muted">{data.watcher.rendered} rendered · {data.watcher.queuedForRender} waiting for render</p>
+          <button className="secondary" onClick={() => post('/api/sources/check-all', {}, 'All enabled sources checked.')}>Check all sources now</button>
+        </article>
+        <article className="card"><h2>Blockers</h2>
+          {data.watcher.blockers.length
+            ? data.watcher.blockers.map((blocker, index) => <div className="blocker" key={index}><small>{blocker}</small></div>)
+            : <p className="muted">No watcher blockers recorded.</p>}
+          <button className="ghost" onClick={() => setView('setup')}>Open Setup readiness</button>
+        </article>
+      </section>
+
+      <section className="grid2">
+        <article className="card">
+          <h2>{editingId ? 'Edit source account' : 'Add third-party source account'}</h2>
+          <p className="muted">Official API/RSS/oEmbed or manual URL import only. No scraping or access-control bypass. Where platform rules require authorization, use manual import or an authorized account.</p>
+          <form onSubmit={saveSource}>
+            <div className="formGrid">
+              <label>Platform<select value={form.platform} onChange={e => set('platform', e.target.value)}>
+                <option value="tiktok">TikTok</option><option value="youtube">YouTube</option>
+                <option value="instagram">Instagram</option><option value="facebook">Facebook</option>
+              </select></label>
+              <label>Name<input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Reference account" /></label>
+              <label>Handle<input value={form.handle} onChange={e => set('handle', e.target.value)} placeholder="@handle" /></label>
+              <label>Account / channel / page ID<input value={form.accountId} onChange={e => set('accountId', e.target.value)} /></label>
+              <label>Profile URL<input value={form.profileUrl} onChange={e => set('profileUrl', e.target.value)} placeholder="https://…" /></label>
+              <label>Check every minutes<input type="number" min="15" value={form.checkIntervalMinutes}
+                onChange={e => set('checkIntervalMinutes', Number(e.target.value))} /></label>
+              <label>Max posts / check<input type="number" min="1" max="50" value={form.maxPostsPerCheck}
+                onChange={e => set('maxPostsPerCheck', Number(e.target.value))} /></label>
+              <label>Include keywords<input value={form.includeKeywords} onChange={e => set('includeKeywords', e.target.value)} placeholder="history, science" /></label>
+              <label>Exclude keywords<input value={form.excludeKeywords} onChange={e => set('excludeKeywords', e.target.value)} placeholder="giveaway, sponsored" /></label>
+            </div>
+            <p className="muted">{platformHelp[form.platform]}</p>
+            <label className="inlineCheck"><input type="checkbox" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} /> Enabled</label>
+            <label className="inlineCheck"><input type="checkbox" checked={form.autoCreateDraft} onChange={e => set('autoCreateDraft', e.target.checked)} /> Auto-create AI job/draft</label>
+            <label className="inlineCheck"><input type="checkbox" checked={form.autoApprove} onChange={e => set('autoApprove', e.target.checked)} /> Auto-approve after render + fact-check + low copyright-risk gates</label>
+            <div className="buttonRow">
+              <button className="primary">{editingId ? 'Save source' : 'Add source'}</button>
+              {editingId && <button type="button" className="ghost" onClick={() => { setEditingId(''); setForm(emptySource); }}>Cancel edit</button>}
+            </div>
+          </form>
+        </article>
+
+        <article className="card">
+          <h2>Manual post URL import</h2>
+          <p className="muted">Works for TikTok, YouTube, Instagram, and Facebook links even when account monitoring needs authorization. Import metadata/topic only; do not download or reuse the source media. Paste one URL per line.</p>
+          <label>Attach to source (optional)<select value={importSourceId} onChange={e => setImportSourceId(e.target.value)}>
+            <option value="">No source account</option>
+            {sources.map(source => <option key={source.id} value={source.id}>{source.platform} · {source.name || source.handle}</option>)}
+          </select></label>
+          <label>Post URLs<textarea rows="7" value={urls} onChange={e => setUrls(e.target.value)}
+            placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.tiktok.com/@name/video/…\nhttps://www.instagram.com/reel/…\nhttps://www.facebook.com/…/posts/…'} /></label>
+          <button className="primary" onClick={async () => {
+            const result = await post('/api/source-posts/import',
+              { urls, sourceId: importSourceId || undefined, autoCreateDraft: true },
+              'Post URLs imported into the AI factory.');
+            if (result.warnings?.length) setToast(result.warnings[0]);
+            if (result.errors?.length) setToast(`${result.imported} imported. ${result.errors.length} URL error(s): ${result.errors[0].error}`);
+            setUrls('');
+          }}>Import posts + create AI jobs</button>
+        </article>
+      </section>
+
+      <section className="card">
+        <div className="cardHead"><h2>Source accounts</h2><Pill>{sources.length} total</Pill></div>
+        {!sources.length && <p className="muted">No sources yet. Add an account above or import post URLs manually.</p>}
+        <div className="sourceGrid">
+          {sources.map(source => (
+            <article className="sourceCard" key={source.id}>
+              <div className="cardHead"><strong>{source.name || source.handle || source.accountId}</strong>
+                <Pill tone={source.enabled ? 'good' : 'warn'}>{source.platform} · {source.enabled ? 'enabled' : 'paused'}</Pill></div>
+              <small>{source.handle ? `@${source.handle}` : ''} {source.accountId} · every {source.checkIntervalMinutes} min · max {source.maxPostsPerCheck}</small>
+              <small>Last: {source.lastCheckedAt ? fmtDate(source.lastCheckedAt) : 'never'} · Next: {source.nextCheckAt ? fmtDate(source.nextCheckAt) : 'not scheduled'}</small>
+              {source.lastError && <div className="alert bad">{source.lastError}</div>}
+              <div className="buttonRow">
+                <button className="secondary" onClick={() => post(`/api/sources/${source.id}/check`, {}, 'Source checked.')}>Check now</button>
+                <button className="ghost" onClick={() => {
+                  setEditingId(source.id);
+                  setForm({ ...source, includeKeywords: (source.includeKeywords || []).join(', '),
+                    excludeKeywords: (source.excludeKeywords || []).join(', ') });
+                  scrollTo({ top: 0, behavior: 'smooth' });
+                }}>Edit</button>
+                <button className="ghost" onClick={() => put(`/api/sources/${source.id}`,
+                  { ...source, enabled: !source.enabled }, source.enabled ? 'Source paused.' : 'Source enabled.')}>
+                  {source.enabled ? 'Pause' : 'Enable'}</button>
+                <button className="danger" onClick={async () => {
+                  if (confirm('Delete this source account? Fetched posts and jobs stay in your workspace.')) {
+                    await act(`/api/sources/${source.id}`, { method: 'DELETE', body: '{}' }, 'Source deleted.');
+                  }
+                }}>Delete</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid2">
+        <article className="card">
+          <div className="cardHead"><h2>Fetched posts</h2><Pill>{posts.length}</Pill></div>
+          {!posts.length && <p className="muted">Fetched posts will appear here with duplicate protection.</p>}
+          <div className="postList">
+            {posts.slice(0, 30).map(postItem => (
+              <article className="postRow" key={postItem.id}>
+                {postItem.thumbnailUrl && <img src={postItem.thumbnailUrl} alt="" />}
+                <div>
+                  <strong>{postItem.title}</strong>
+                  <small>{postItem.platform} · {postItem.author || 'unknown author'} · {postItem.publishedAt ? fmtDate(postItem.publishedAt) : 'date unknown'} · {postItem.status}</small>
+                  {postItem.raw?.warning && <small className="warnText">{postItem.raw.warning}</small>}
+                  <div className="buttonRow">
+                    <a className="buttonLink" href={postItem.url} target="_blank" rel="noreferrer">Open post</a>
+                    <button className="secondary" onClick={async () => {
+                      const result = await post(`/api/source-posts/${postItem.id}/create-job`, { generate: true }, 'AI job created.');
+                      setSelectedJobId(result.job.id);
+                    }}>Create / open AI job</button>
+                    <button className="danger" onClick={async () => {
+                      if (confirm('Delete this fetched post record?')) {
+                        await act(`/api/source-posts/${postItem.id}`, { method: 'DELETE', body: '{}' }, 'Post deleted.');
+                      }
+                    }}>Delete</button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </article>
+
+        <article className="card">
+          <div className="cardHead"><h2>AI jobs</h2><Pill>{jobs.length}</Pill></div>
+          {!jobs.length && <p className="muted">AI jobs will show script, scenes, render status, and approval gates here.</p>}
+          <div className="jobList">
+            {jobs.slice(0, 30).map(job => (
+              <button key={job.id} className={`jobRow ${selectedJob?.id === job.id ? 'selected' : ''}`}
+                onClick={() => setSelectedJobId(job.id)}>
+                <span><strong>{job.package?.title || posts.find(p => p.id === job.sourcePostId)?.title || 'AI job'}</strong>
+                  <small>{job.platform} · {job.package?.generatedBy || 'not generated'} · copyright {job.copyrightReport ? `${job.copyrightReport.level} ${job.copyrightReport.score}/100` : 'not checked'} · {job.renderDetail || job.error || ''}</small></span>
+                <Pill tone={['failed', 'needs_check'].includes(job.stage) ? 'bad' : job.stage === 'scheduled' ? 'good' : 'warn'}>
+                  {job.stage.replaceAll('_', ' ')}</Pill>
+              </button>
+            ))}
+          </div>
+        </article>
+      </section>
+
+      {selectedJob && (
+        <section className="card jobDetail">
+          <div className="cardHead">
+            <div><p className="eyebrow">AI JOB · {selectedJob.platform.toUpperCase()}</p>
+              <h2>{selectedJob.package?.title || selectedPost?.title || 'Generate the package'}</h2></div>
+            <Pill tone={selectedJob.stage === 'scheduled' ? 'good' : 'warn'}>{selectedJob.stage.replaceAll('_', ' ')}</Pill>
+          </div>
+          {selectedPost && <p className="muted">Source: <a href={selectedPost.url} target="_blank" rel="noreferrer">{selectedPost.url}</a></p>}
+          {selectedJob.error && <div className="alert bad">{selectedJob.error}</div>}
+          {selectedJob.renderDetail && <div className="alert">{selectedJob.renderDetail}</div>}
+          {selectedJob.package ? (
+            <>
+              <div className="grid2">
+                <div>
+                  <h3>Hook</h3><p>{selectedJob.package.hook}</p>
+                  <h3>Script ({selectedJob.package.scriptWords} words)</h3><p>{selectedJob.package.script}</p>
+                  <h3>Metadata</h3>
+                  <p><strong>{selectedJob.package.title}</strong></p>
+                  <p className="preWrap">{selectedJob.package.description}</p>
+                  <small>Tags: {(selectedJob.package.tags || []).join(', ')} · Thumbnail: {selectedJob.package.thumbnailText}</small>
+                  <p className="muted">{selectedJob.package.sourceAttribution}</p>
+                  {(selectedJob.package.warnings || []).map(warning => <div className="alert bad" key={warning}>{warning}</div>)}
+                </div>
+                <div>
+                  <h3>Scenes</h3>
+                  <ol className="sceneList">
+                    {selectedJob.package.scenes.map(scene => (
+                      <li key={scene.number}><strong>{scene.number}. {scene.onScreenText || 'No overlay'}</strong>
+                        <small>{scene.narration}</small><small>{scene.visualPrompt}</small></li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
+              <details><summary>Caption SRT</summary><pre className="envBox">{selectedJob.package.captionSrt}</pre></details>
+            </>
+          ) : <p className="muted">No package yet. Generate with your configured AI provider, or use the clearly labelled local template draft.</p>}
+
+          <div className="grid2">
+            <div>
+              <h3>Fact-check gate</h3>
+              <p className="muted">Queries: {(selectedJob.package?.factCheckQueries || []).join(' · ') || 'Generate package first.'}</p>
+              <label>Reliable source 1<input value={fact.source1} onChange={e => setFact({ ...fact, source1: e.target.value })} placeholder="Official / primary source URL or name" /></label>
+              <label>Reliable source 2<input value={fact.source2} onChange={e => setFact({ ...fact, source2: e.target.value })} placeholder="Independent reliable source URL or name" /></label>
+              <button className="secondary" onClick={() => put(`/api/ai-jobs/${selectedJob.id}/fact-check`, fact, 'Fact-check sources saved.')}>Save fact-check</button>
+              <Pill tone={selectedJob.factCheckStatus === 'two_sources' ? 'good' : 'warn'}>{selectedJob.factCheckStatus}</Pill>
+            </div>
+            <div>
+              <h3>Render</h3>
+              <p className="muted">External render worker creates the MP4. Without one, this job honestly stops at render queued; attach a rendered file URL manually.</p>
+              <label>Rendered MP4 URL<input value={fileUrl} onChange={e => setFileUrl(e.target.value)} placeholder="https://…/short.mp4" /></label>
+              <div className="buttonRow">
+                <button className="secondary" onClick={async () => {
+                  await post(`/api/ai-jobs/${selectedJob.id}/attach-file`, { fileUrl }, 'Rendered file attached and draft created.');
+                  setFileUrl('');
+                }}>Attach rendered file</button>
+                <button className="ghost" onClick={() => post(`/api/ai-jobs/${selectedJob.id}/poll-render`, {}, 'Render status checked.')}>Poll render worker</button>
+              </div>
+              {selectedJob.renderedFileUrl && <p className="muted">Rendered: {selectedJob.renderedFileUrl}</p>}
+            </div>
+          </div>
+
+          <CopyrightPanel title="AI job copyright gate" report={selectedJob.copyrightReport}
+            history={selectedJob.copyrightHistory} assets={selectedJob.copyrightAssets}
+            providerConfigured={data.system.watcher.copyrightProvider}
+            onRun={() => post(`/api/ai-jobs/${selectedJob.id}/copyright-check`, {}, 'Copyright check completed.')}
+            onSaveAssets={assets => put(`/api/ai-jobs/${selectedJob.id}/copyright-assets`, { copyrightAssets: assets }, 'Licence record saved and copyright check rerun.')} />
+          <div className="buttonRow">
+            <button className="primary" onClick={() => post(`/api/ai-jobs/${selectedJob.id}/generate`, {}, 'Package generated.')}>
+              {selectedJob.package ? 'Regenerate package' : 'Generate package'}</button>
+            <button className="secondary" onClick={() => post(`/api/ai-jobs/${selectedJob.id}/render`, {}, 'Sent to render worker.')}>Send to render worker</button>
+            <button className="secondary" onClick={async () => {
+              const result = await api(`/api/ai-jobs/${selectedJob.id}/package`);
+              downloadJson(`ai-job-${selectedJob.id}-package.json`, result.package);
+              setToast('Production package downloaded.');
+            }}>Download production package</button>
+            <button className="secondary" onClick={() => post(`/api/ai-jobs/${selectedJob.id}/create-draft`, {}, 'Draft created in Publish Control.')}>Create publish draft</button>
+            <button className="primary" onClick={() => post(`/api/ai-jobs/${selectedJob.id}/approve`, {
+              schedule: true,
+              copyrightOverrideAcknowledgement: ['high', 'blocked'].includes(selectedJob.copyrightReport?.level)
+                ? confirm(`Copyright risk is ${selectedJob.copyrightReport.score}/100 (${selectedJob.copyrightReport.level}). Override only if you reviewed every finding. Continue?`)
+                : undefined
+            }, 'Approved and scheduled.')}>Approve + schedule</button>
+            <button className="ghost" onClick={() => setView('publish')}>Open Publish Control</button>
+          </div>
+          <details><summary>Job history</summary>
+            {(selectedJob.history || []).map((entry, index) => (
+              <div className="activityRow" key={index}><Pill>{entry.stage.replaceAll('_', ' ')}</Pill>
+                <span>{entry.detail}</span><small>{fmtDate(entry.at)}</small></div>
+            ))}
+          </details>
+        </section>
+      )}
+    </>
+  );
+}
+
 
 function Calendar({ data, post, setSelectedVideoId, setView }) {
   const [draftId, setDraftId] = useState('');
@@ -855,7 +1289,13 @@ function SecretRow({ secret, post, put, act, setToast }) {
   const labels = {
     GOOGLE_CLIENT_ID: 'Google Client ID', GOOGLE_CLIENT_SECRET: 'Google Client Secret',
     MONGODB_URI: 'MongoDB URI', TOKEN_ENCRYPTION_KEY: 'Token Encryption Key',
-    BLOB_READ_WRITE_TOKEN: 'Storage Token (Vercel Blob)', CRON_SECRET: 'Cron Secret'
+    BLOB_READ_WRITE_TOKEN: 'Storage Token (Vercel Blob)', CRON_SECRET: 'Cron Secret',
+    YOUTUBE_API_KEY: 'YouTube API Key (source checks)', META_APP_ID: 'Meta App ID',
+    META_APP_SECRET: 'Meta App Secret', META_ACCESS_TOKEN: 'Meta Access Token',
+    TIKTOK_CLIENT_KEY: 'TikTok Client Key', TIKTOK_CLIENT_SECRET: 'TikTok Client Secret',
+    TIKTOK_ACCESS_TOKEN: 'TikTok Access Token', AI_API_KEY: 'AI API Key',
+    RENDER_WORKER_URL: 'Render Worker URL', RENDER_WORKER_SECRET: 'Render Worker Secret',
+    COPYRIGHT_PROVIDER_URL: 'Copyright Provider URL', COPYRIGHT_PROVIDER_API_KEY: 'Copyright Provider API Key'
   };
   return (
     <div className="secretRow">
@@ -910,6 +1350,16 @@ function Setup(props) {
       data.system.storage.blobConfigured ? 'Vercel Blob storage is configured.' : 'Add a Blob token below, or use accessible HTTPS file URLs.'],
     ['Private test upload', data.settings.testUploadStatus === 'passed',
       data.settings.testUploadStatus === 'passed' ? 'Test passed. Normal uploading is unlocked.' : 'Approve one private video, attach its file, and run the test.'],
+    ['Source Watcher', data.system.watcher.youtubeApi || data.system.watcher.meta || data.system.watcher.tiktok,
+      'Manual URL import works now. Account checks need YouTube API key, Meta token, or TikTok token for authorized accounts.'],
+    ['AI provider', data.settings.aiProvider === 'template' || data.system.watcher.ai,
+      data.settings.aiProvider === 'template' ? 'Local template draft mode is on. Add AI_API_KEY and choose a provider/model in Control for real AI.' : 'AI API key is configured.'],
+    ['Render worker', data.system.watcher.renderWorker,
+      data.system.watcher.renderWorker ? 'Render worker URL is configured.' : 'Add RENDER_WORKER_URL + secret, or attach rendered MP4 URLs manually. Vercel is not a long-running renderer.'],
+    ['Copyright check', true,
+      data.system.watcher.copyrightProvider
+        ? 'Local checks plus external fingerprint provider are configured. This still cannot guarantee clearance.'
+        : 'Local copyright checks run automatically. External fingerprint/Content ID check is not configured.'],
     ['Automation', !data.settings.automationPaused && data.settings.testUploadStatus === 'passed',
       data.settings.automationPaused ? 'Automation is paused in Control Center.' : 'Cron posts due approved videos with stored files.']
   ];
@@ -922,7 +1372,15 @@ function Setup(props) {
     'GOOGLE_CLIENT_SECRET=YOUR_SECRET',
     `APP_URL=${location.origin}`,
     'BLOB_READ_WRITE_TOKEN=YOUR_BLOB_TOKEN',
-    `CRON_SECRET=${generated.cron || 'GENERATE_BELOW'}`
+    `CRON_SECRET=${generated.cron || 'GENERATE_BELOW'}`,
+    'YOUTUBE_API_KEY=',
+    'META_ACCESS_TOKEN=',
+    'TIKTOK_ACCESS_TOKEN=',
+    'AI_API_KEY=',
+    'RENDER_WORKER_URL=',
+    'RENDER_WORKER_SECRET=',
+    'COPYRIGHT_PROVIDER_URL=',
+    'COPYRIGHT_PROVIDER_API_KEY='
   ].join('\n');
   const approvedPrivate = data.videos.filter(v => ['approved', 'scheduled'].includes(v.status) && v.privacy === 'private');
 
@@ -1041,6 +1499,19 @@ function Setup(props) {
       </section>
 
       <section className="card">
+        <h2>Source Watcher platform limits</h2>
+        <div className="grid2">
+          <div><h3>YouTube</h3><p className="muted">Channel ID uses RSS fallback. Handle lookup, duration, and statistics need YOUTUBE_API_KEY.</p></div>
+          <div><h3>Instagram + Facebook</h3><p className="muted">Graph API checks Pages/IG professional accounts you manage with META_ACCESS_TOKEN. Public third-party accounts need authorization; manual URL import still works.</p></div>
+          <div><h3>TikTok</h3><p className="muted">Display API checks an authorized account with TIKTOK_ACCESS_TOKEN. Third-party monitoring needs Research API approval; manual URL import still works.</p></div>
+          <div><h3>AI + render</h3><p className="muted">Choose OpenAI, Gemini, or custom provider in Control and save AI_API_KEY here. Render worker receives the production package and returns an MP4 URL.</p></div>
+          <div><h3>Third-party transformation rule</h3><p className="muted">Other creators’ posts are topic inspiration only. Create a new angle and original script/visuals/voice/music/captions/metadata. Never reuse or closely recreate their footage, images, music, script, thumbnail, or presentation.</p></div>
+          <div><h3>Copyright provider</h3><p className="muted">Optional COPYRIGHT_PROVIDER_URL receives the candidate/source/assets/local report and returns score/findings. Without it, local checks run and the UI says external fingerprint/Content ID check is not configured.</p></div>
+        </div>
+        <button className="secondary" onClick={() => setView('watcher')}>Open Source Watcher</button>
+      </section>
+
+      <section className="card">
         <h2>Automation check</h2>
         <p className="muted">Last check: {fmtDate(data.settings.lastAutoCheckAt)} · {data.settings.lastAutoCheckSummary || 'Not run yet.'}</p>
         <div className="buttonRow">
@@ -1136,6 +1607,55 @@ function Control(props) {
           </div>
           {toggle('notifyOnFailure', 'Alert on failure')}
           {toggle('notifyOnUpload', 'Alert on upload')}
+        </article>
+
+        <article className="card">
+          <h2>Source Watcher + AI + Render</h2>
+          {toggle('watcherEnabled', 'Source watcher enabled')}
+          {toggle('watcherAutoCreateDraft', 'Auto-create AI job/draft for new posts')}
+          {toggle('watcherAutoGenerate', 'Auto-generate package after fetch')}
+          {toggle('watcherAutoApprove', 'Auto-approve after render + fact-check + low copyright-risk gates', 'Auto-approve still needs rendered file and fact-check sources.')}
+          {toggle('watcherRequireFactCheck', 'Require fact-check sources before approval')}
+          <div className="formGrid">
+            <label>Check interval minutes<input type="number" min="15" value={form.watcherCheckIntervalMinutes}
+              onChange={e => set('watcherCheckIntervalMinutes', Number(e.target.value))} /></label>
+            <label>Max posts / check<input type="number" min="1" max="50" value={form.watcherMaxPostsPerCheck}
+              onChange={e => set('watcherMaxPostsPerCheck', Number(e.target.value))} /></label>
+            <label>AI provider<select value={form.aiProvider} onChange={e => set('aiProvider', e.target.value)}>
+              <option value="template">Local template (not AI)</option>
+              <option value="openai">OpenAI</option>
+              <option value="gemini">Gemini</option>
+              <option value="custom">Custom OpenAI-compatible</option>
+            </select></label>
+            <label>AI model<input value={form.aiModel || ''} onChange={e => set('aiModel', e.target.value)} placeholder="Model name" /></label>
+            <label>AI base URL<input value={form.aiBaseUrl || ''} onChange={e => set('aiBaseUrl', e.target.value)} placeholder="Optional HTTPS endpoint" /></label>
+            <label>Temperature<input type="number" step="0.1" min="0" max="2" value={form.aiTemperature}
+              onChange={e => set('aiTemperature', Number(e.target.value))} /></label>
+            <label>Max tokens<input type="number" min="256" max="8000" value={form.aiMaxTokens}
+              onChange={e => set('aiMaxTokens', Number(e.target.value))} /></label>
+            <label>Render provider<input value={form.renderProvider || ''} onChange={e => set('renderProvider', e.target.value)} placeholder="manual or worker name" /></label>
+            <label>Image provider<input value={form.imageProvider || ''} onChange={e => set('imageProvider', e.target.value)} /></label>
+            <label>TTS provider<input value={form.ttsProvider || ''} onChange={e => set('ttsProvider', e.target.value)} /></label>
+            <label>Voice name<input value={form.voiceName || ''} onChange={e => set('voiceName', e.target.value)} /></label>
+          </div>
+          <label>Visual style<textarea value={form.watcherVisualStyle || ''} onChange={e => set('watcherVisualStyle', e.target.value)} /></label>
+          <p className="muted">AI API key and render worker URL/secret are managed in Setup Secrets. No provider or model is hardcoded as the only option.</p>
+        </article>
+
+        <article className="card">
+          <h2>Copyright Check gates</h2>
+          <p className="muted">The checker reduces risk but cannot guarantee no claim, Content ID match, strike, or rights-holder action. High/blocked risk never auto-approves or auto-uploads.</p>
+          <div className="formGrid">
+            <label>Maximum allowed risk<input type="number" min="0" max="100" value={form.copyrightMaxAllowedRisk ?? 69}
+              onChange={e => set('copyrightMaxAllowedRisk', Number(e.target.value))} /></label>
+            <label>Auto-approve maximum risk<input type="number" min="0" max="100" value={form.copyrightAutoApproveMaxRisk ?? 29}
+              onChange={e => set('copyrightAutoApproveMaxRisk', Number(e.target.value))} /></label>
+          </div>
+          {toggle('copyrightRequireManualReview', 'Require manual review for medium/high risk')}
+          {toggle('copyrightRequireLicenceNotes', 'Require licence notes for external assets')}
+          {toggle('copyrightRequireAttribution', 'Require source attribution where appropriate')}
+          {toggle('copyrightRequireDisclosure', 'Require AI/synthetic disclosure')}
+          <p className="muted">Manual override above the allowed limit needs explicit acknowledgement and is recorded in the activity log. Provider URL/API key are managed in Setup Secrets.</p>
         </article>
 
         <article className="card">

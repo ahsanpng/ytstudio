@@ -16,7 +16,7 @@ async function withServer(run, options = {}) {
   // Test helper adds the session token to app requests.
   globalThis.fetch = (url, init = {}) => realFetch(url, {
     ...init,
-    headers: { ...(init.headers || {}), Authorization: `Bearer ${signup.token}` }
+    headers: { Authorization: `Bearer ${signup.token}`, ...(init.headers || {}) }
   });
   try {
     await run(base, signup);
@@ -294,4 +294,370 @@ test('cron requires secret and pause blocks processing', async () => {
     const check = await fetch(`${base}/api/auto-check`, { method: 'POST' }).then(r => r.json());
     assert.match(check.summary, /paused/);
   }, { env: { ...process.env, CRON_SECRET: 'cron-test-secret' } });
+});
+
+import {
+  dueSources, fallbackAiPackage, nextSourceCheck, parseAiJson, parsePostUrl,
+  parseYouTubeRss, postMatchesFilters
+} from '../src/watcher.js';
+
+const jsonResponse = (data, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: { get: () => 'application/json' },
+  text: async () => JSON.stringify(data),
+  json: async () => data,
+  arrayBuffer: async () => new TextEncoder().encode(JSON.stringify(data)).buffer
+});
+const textResponse = text => ({
+  ok: true, status: 200,
+  headers: { get: () => 'application/atom+xml' },
+  text: async () => text,
+  json: async () => { throw new Error('not json'); }
+});
+
+test('watcher URL parsing, filters, RSS, fallback AI, and backoff', () => {
+  assert.equal(parsePostUrl('https://www.tiktok.com/@creator/video/123456').platform, 'tiktok');
+  assert.equal(parsePostUrl('https://www.youtube.com/shorts/abc123XYZ').externalId, 'abc123XYZ');
+  assert.equal(parsePostUrl('https://www.instagram.com/reel/Cabc123/').platform, 'instagram');
+  assert.equal(parsePostUrl('https://www.facebook.com/page/posts/98765').platform, 'facebook');
+  assert.equal(postMatchesFilters({ title: 'Roman concrete history' },
+    { includeKeywords: ['history'], excludeKeywords: ['giveaway'] }), true);
+  assert.equal(postMatchesFilters({ title: 'History giveaway' },
+    { includeKeywords: ['history'], excludeKeywords: ['giveaway'] }), false);
+  const rss = `<feed><entry><yt:videoId>vid123</yt:videoId><title>Why Is the Sky Blue?</title>
+    <published>2026-12-15T00:00:00Z</published><author><name>Science Channel</name></author>
+    <media:description>Sunlight is white.</media:description>
+    <media:thumbnail url="https://example.com/thumb.jpg"/></entry></feed>`;
+  const posts = parseYouTubeRss(rss, { id: 's1', handle: 'science' });
+  assert.equal(posts[0].externalId, 'vid123');
+  assert.equal(posts[0].thumbnailUrl, 'https://example.com/thumb.jpg');
+  const pack = fallbackAiPackage(posts[0], {});
+  assert.equal(pack.generatedBy, 'template');
+  assert.ok(pack.scriptWords >= 50 && pack.scriptWords <= 80);
+  assert.equal(pack.scenes.length, 11);
+  assert.match(pack.captionSrt, /00:00:00,000/);
+  assert.equal(parseAiJson('```json\n{"hook":"Why?"}\n```').hook, 'Why?');
+  const now = new Date('2026-12-15T00:00:00Z');
+  assert.equal(dueSources([{ enabled: true, nextCheckAt: '2026-12-14T00:00:00Z' }], now).length, 1);
+  assert.ok(new Date(nextSourceCheck({ checkIntervalMinutes: 60, failureCount: 1 }, true, now)) >
+    new Date(nextSourceCheck({ checkIntervalMinutes: 60 }, false, now)));
+});
+
+test('source CRUD, manual import, dedupe, fact gate, attach, and schedule handoff', async () => {
+  const fetchImpl = async url => {
+    const text = String(url);
+    if (text.includes('oembed')) {
+      return jsonResponse({ title: 'Why Roman concrete lasted', author_name: 'Creator', thumbnail_url: 'https://example.com/t.jpg' });
+    }
+    throw new Error(`Unexpected fetch ${text}`);
+  };
+  await withServer(async base => {
+    const source = await fetch(`${base}/api/sources`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'youtube', name: 'Science', accountId: 'UC1234567890123456789012', autoApprove: false })
+    }).then(r => r.json());
+    assert.equal(source.source.platform, 'youtube');
+    const urls = [
+      'https://www.youtube.com/watch?v=abc123XYZ',
+      'https://www.tiktok.com/@creator/video/123456',
+      'https://www.instagram.com/reel/Cabc123/',
+      'https://www.facebook.com/page/posts/98765'
+    ].join('\n');
+    const imported = await fetch(`${base}/api/source-posts/import`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls })
+    }).then(r => r.json());
+    assert.equal(imported.imported, 4);
+    assert.equal(imported.jobs, 4);
+    const duplicate = await fetch(`${base}/api/source-posts/import`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls: urls.split('\n')[0] })
+    }).then(r => r.json());
+    assert.equal(duplicate.imported, 0);
+    assert.equal(duplicate.duplicates, 1);
+    const watcher = await fetch(`${base}/api/watcher`).then(r => r.json());
+    assert.equal(watcher.stats.sources, 1);
+    assert.equal(watcher.jobs.length, 4);
+    assert.equal(watcher.jobs[0].package.generatedBy, 'template');
+    const job = watcher.jobs[0];
+    const blocked = await fetch(`${base}/api/ai-jobs/${job.id}/approve`, { method: 'POST' });
+    assert.equal(blocked.status, 423);
+    await fetch(`${base}/api/ai-jobs/${job.id}/fact-check`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source1: 'https://example.com/source-one', source2: 'https://example.com/source-two' })
+    });
+    const attached = await fetch(`${base}/api/ai-jobs/${job.id}/attach-file`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileUrl: 'https://example.com/rendered.mp4' })
+    }).then(r => r.json());
+    assert.equal(attached.job.stage, 'rendered');
+    assert.ok(attached.job.videoId);
+    const approved = await fetch(`${base}/api/ai-jobs/${job.id}/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ schedule: true })
+    }).then(r => r.json());
+    assert.equal(approved.job.stage, 'scheduled');
+    assert.equal(approved.video.status, 'scheduled');
+    assert.match(approved.video.description, /Inspired by/);
+    const deleted = await fetch(`${base}/api/sources/${source.source.id}`, { method: 'DELETE' }).then(r => r.json());
+    assert.equal(deleted.ok, true);
+  }, { fetchImpl });
+});
+
+test('watcher account checks use RSS and clear platform authorization errors', async () => {
+  const rss = `<feed><entry><yt:videoId>rss123</yt:videoId><title>Ocean fact</title>
+    <published>2026-12-15T00:00:00Z</published><author><name>Ocean</name></author>
+    <media:description>Why the ocean is salty.</media:description></entry></feed>`;
+  const fetchImpl = async url => {
+    if (String(url).includes('feeds/videos.xml')) return textResponse(rss);
+    throw new Error(`Unexpected fetch ${url}`);
+  };
+  await withServer(async base => {
+    const makeSource = async body => fetch(`${base}/api/sources`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(r => r.json()).then(data => data.source);
+    const youtube = await makeSource({ platform: 'youtube', accountId: 'UC1234567890123456789012' });
+    const checked = await fetch(`${base}/api/sources/${youtube.id}/check`, { method: 'POST' }).then(r => r.json());
+    assert.equal(checked.newPosts, 1);
+    const instagram = await makeSource({ platform: 'instagram', handle: 'creator' });
+    const igCheck = await fetch(`${base}/api/sources/${instagram.id}/check`, { method: 'POST' });
+    assert.match((await igCheck.json()).error, /META_ACCESS_TOKEN|manual post URL/);
+    const tiktok = await makeSource({ platform: 'tiktok', handle: 'creator' });
+    const ttCheck = await fetch(`${base}/api/sources/${tiktok.id}/check`, { method: 'POST' });
+    assert.match((await ttCheck.json()).error, /TIKTOK_ACCESS_TOKEN|Research API/);
+  }, { fetchImpl });
+});
+
+test('AI provider, render callback, auto-approve, secrets, and cron watcher', async () => {
+  const aiPackage = {
+    hook: 'Why did this ancient material survive?',
+    script: Array.from({ length: 62 }, (_, i) => `evidence${i}`).join(' ') + '.',
+    scenes: Array.from({ length: 11 }, (_, i) => ({
+      seconds: 2.4, narration: `Verified step ${i + 1}.`,
+      visualPrompt: `Original illustration ${i + 1}, no text.`,
+      onScreenText: i === 0 ? 'Why did it survive?' : ''
+    })),
+    title: 'Why Did This Ancient Material Survive?',
+    description: 'An original fact-checked explanation.\n#Shorts #HistoryFacts',
+    tags: ['history facts', 'shorts'], pinnedComment: 'What surprised you?',
+    thumbnailText: 'WHY SURVIVE?', factCheckQueries: ['ancient material source'],
+    sourcesNeeded: ['Official source', 'Independent source'],
+    safetyNotes: ['Original script and visuals only.'],
+    sourceAttribution: 'Inspired by the linked source post.'
+  };
+  let renderPayload = null;
+  const fetchImpl = async (url, options = {}) => {
+    const text = String(url);
+    if (text.includes('/chat/completions')) {
+      return jsonResponse({ choices: [{ message: { content: JSON.stringify(aiPackage) } }] });
+    }
+    if (text.includes('render.example.com/jobs')) {
+      renderPayload = JSON.parse(options.body);
+      return jsonResponse({ id: 'render-1', status: 'rendering' });
+    }
+    if (text.includes('oembed')) return jsonResponse({ title: 'Ancient material post', author_name: 'Creator' });
+    if (text.includes('feeds/videos.xml')) {
+      return textResponse(`<feed><entry><yt:videoId>cron123</yt:videoId><title>Cron fact</title>
+        <published>2026-12-15T00:00:00Z</published><author><name>Cron</name></author>
+        <media:description>Cron description.</media:description></entry></feed>`);
+    }
+    throw new Error(`Unexpected fetch ${text}`);
+  };
+  await withServer(async (base, signup) => {
+    await fetch(`${base}/api/settings`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aiProvider: 'openai', aiModel: 'test-model', watcherAutoApprove: true })
+    });
+    for (const [key, value] of [
+      ['AI_API_KEY', 'ai-secret-value-9999'],
+      ['RENDER_WORKER_URL', 'https://render.example.com'],
+      ['RENDER_WORKER_SECRET', 'render-secret-8888']
+    ]) {
+      const saved = await fetch(`${base}/api/secrets/${key}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value, confirm: true })
+      }).then(r => r.json());
+      assert.ok(!JSON.stringify(saved).includes(value));
+    }
+    const exported = await fetch(`${base}/api/settings/export`).then(r => r.json());
+    assert.equal(exported.settings.AI_API_KEY, undefined);
+    const source = await fetch(`${base}/api/sources`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'youtube', accountId: 'UC1234567890123456789012', autoApprove: true })
+    }).then(r => r.json()).then(data => data.source);
+    const imported = await fetch(`${base}/api/source-posts/import`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls: 'https://www.youtube.com/watch?v=ai123', sourceId: source.id })
+    }).then(r => r.json());
+    assert.equal(imported.jobs, 1);
+    let watcher = await fetch(`${base}/api/watcher`).then(r => r.json());
+    let job = watcher.jobs.find(item => item.sourcePostId === imported.posts[0].id);
+    assert.equal(job.package.generatedBy, 'openai');
+    assert.equal(job.stage, 'rendering');
+    assert.equal(renderPayload.package.metadata.title, aiPackage.title);
+    await fetch(`${base}/api/ai-jobs/${job.id}/fact-check`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source1: 'Official source', source2: 'Independent source' })
+    });
+    await fetch(`${base}/api/ai-jobs/${job.id}/copyright-assets`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ copyrightAssets: {
+        visuals: 'Original generated illustrations.', music: 'Generated royalty-free music, licence recorded.',
+        voice: 'Licensed TTS voice.', fonts: 'Open licensed font.',
+        trademarkReview: 'No logos or brand marks.', personLikenessReview: 'No real person imitated.',
+        originalAngleConfirmed: true, independentFactCheckConfirmed: true
+      } })
+    });
+    const badCallback = await fetch(`${base}/api/render/callback`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer wrong' },
+      body: JSON.stringify({ ownerId: signup.user.id, jobId: job.id, fileUrl: 'https://example.com/final.mp4' })
+    });
+    assert.equal(badCallback.status, 401);
+    const callback = await fetch(`${base}/api/render/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer render-secret-8888' },
+      body: JSON.stringify({ ownerId: signup.user.id, jobId: job.id, fileUrl: 'https://example.com/final.mp4' })
+    }).then(r => r.json());
+    assert.equal(callback.job.stage, 'scheduled');
+    assert.ok(callback.job.videoId);
+    const cron = await fetch(`${base}/api/cron/auto-check`, {
+      headers: { Authorization: 'Bearer cron-test-secret' }
+    }).then(r => r.json());
+    assert.equal(cron.ok, true);
+    assert.equal(cron.results[0].watcher.checked, 1);
+    assert.equal(cron.results[0].watcher.newPosts, 1);
+    watcher = await fetch(`${base}/api/watcher`).then(r => r.json());
+    job = watcher.jobs.find(item => item.id === job.id);
+    assert.equal(job.stage, 'scheduled');
+  }, { fetchImpl, env: { ...process.env, CRON_SECRET: 'cron-test-secret' } });
+});
+
+import { analyzeCopyright, copyrightGate, longestCopiedPhrase } from '../src/copyright.js';
+
+test('copyright checker detects copied phrases, missing records, media reuse, and gates', () => {
+  const source = {
+    title: 'Ancient concrete secret', caption: 'Roman builders mixed volcanic ash with lime and seawater to create a material that grew stronger underwater over many centuries.',
+    url: 'https://www.youtube.com/watch?v=source123', author: 'Source Creator',
+    thumbnailUrl: 'https://example.com/source-thumb.jpg'
+  };
+  const copied = analyzeCopyright({
+    candidate: {
+      title: 'Ancient concrete secret',
+      script: 'Roman builders mixed volcanic ash with lime and seawater to create a material that grew stronger underwater over many centuries.',
+      description: 'Copied package.', thumbnailUrl: source.thumbnailUrl,
+      syntheticMediaDisclosure: false, factCheckStatus: 'not_started'
+    },
+    source, assets: {}, settings: { syntheticMedia: false }
+  });
+  assert.ok(copied.score >= 90);
+  assert.equal(copied.level, 'blocked');
+  assert.ok(copied.findings.some(finding => finding.code === 'copied_phrase'));
+  assert.ok(copied.findings.some(finding => finding.code === 'source_media_reuse'));
+  assert.ok(copied.findings.some(finding => finding.code === 'missing_music_licence'));
+  assert.ok(copied.findings.some(finding => finding.code === 'missing_attribution'));
+  assert.ok(copied.findings.some(finding => finding.code === 'missing_disclosure'));
+  assert.equal(longestCopiedPhrase('one two three four five', 'x one two three four y').words, 4);
+
+  const low = analyzeCopyright({
+    candidate: {
+      title: 'Why Seawater Helped One Roman Recipe',
+      script: 'A harbour wall can reveal a clever chemical trick. Minerals formed inside tiny cracks, sealing the structure while waves kept pushing against it. Independent studies explain the reaction without copying any creator wording or presentation.',
+      description: 'Original explanation. Inspired by Source Creator: https://www.youtube.com/watch?v=source123',
+      sourceAttribution: 'Inspired by Source Creator: https://www.youtube.com/watch?v=source123',
+      syntheticMediaDisclosure: true, factCheckStatus: 'two_sources'
+    },
+    source,
+    assets: {
+      visuals: 'Original generated illustrations.', music: 'Generated music, licence recorded.',
+      voice: 'Licensed TTS.', fonts: 'Open licensed font.',
+      trademarkReview: 'No logos.', personLikenessReview: 'No person imitated.',
+      originalAngleConfirmed: true, independentFactCheckConfirmed: true
+    },
+    settings: { syntheticMedia: true },
+    providerResult: { status: 'not_configured' }
+  });
+  assert.equal(low.level, 'low');
+  assert.ok(low.score <= 29);
+  assert.match(copyrightGate({ score: 45, level: 'medium' }, {}, { automatic: true }), /auto-approve limit/);
+  assert.match(copyrightGate({ score: 80, level: 'high' }, {}, {}), /explicitly acknowledge/);
+  assert.equal(copyrightGate({ score: 80, level: 'high' }, {},
+    { copyrightOverrideAcknowledgement: true }), null);
+});
+
+test('copyright report persistence, provider webhook, override audit, and isolation', async () => {
+  let providerMode = 'success';
+  const fetchImpl = async url => {
+    const text = String(url);
+    if (text.includes('copyright.example/check')) {
+      if (providerMode === 'failure') return jsonResponse({ error: 'Provider unavailable' }, 503);
+      return jsonResponse({
+        id: 'provider-1', score: 82, level: 'high',
+        findings: [{
+          code: 'audio_match', severity: 'high', points: 30,
+          title: 'Possible audio match', detail: 'Provider matched a music segment.',
+          fix: 'Replace the music with generated or licensed audio.'
+        }]
+      });
+    }
+    throw new Error(`Unexpected fetch ${text}`);
+  };
+  await withServer(async base => {
+    const created = await fetch(`${base}/api/videos`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Original Harbour Wall Explanation',
+        description: 'An original explanation with enough detail for viewers. #Shorts',
+        tags: ['history facts', 'shorts', 'science'],
+        script: 'A harbour wall can reveal a clever chemical trick from minerals forming inside tiny cracks.',
+        source1: 'Official source', source2: 'Independent source'
+      })
+    }).then(r => r.json());
+    const videoId = created.video.id;
+    for (const [key, value] of [
+      ['COPYRIGHT_PROVIDER_URL', 'https://copyright.example/check'],
+      ['COPYRIGHT_PROVIDER_API_KEY', 'copyright-secret-7777']
+    ]) {
+      const saved = await fetch(`${base}/api/secrets/${key}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value, confirm: true })
+      }).then(r => r.json());
+      assert.ok(!JSON.stringify(saved).includes(value));
+    }
+    const checked = await fetch(`${base}/api/videos/${videoId}/copyright-check`, { method: 'POST' })
+      .then(r => r.json());
+    assert.equal(checked.report.provider.status, 'completed');
+    assert.equal(checked.report.level, 'high');
+    assert.ok(checked.report.findings.some(finding => finding.code === 'audio_match'));
+    const blocked = await fetch(`${base}/api/videos/${videoId}/approve`, { method: 'POST' });
+    assert.equal(blocked.status, 423);
+    const approved = await fetch(`${base}/api/videos/${videoId}/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ copyrightOverrideAcknowledgement: 'I reviewed the provider finding and accept the risk.' })
+    }).then(r => r.json());
+    assert.equal(approved.video.status, 'scheduled');
+    assert.ok(approved.video.copyrightOverride.acknowledgedAt);
+    let dashboard = await fetch(`${base}/api/dashboard`).then(r => r.json());
+    assert.ok(dashboard.events.some(event => event.event === 'copyright_override'));
+    assert.ok(dashboard.videos.find(video => video.id === videoId).copyrightHistory.length >= 2);
+
+    providerMode = 'failure';
+    const failed = await fetch(`${base}/api/videos/${videoId}/copyright-check`, { method: 'POST' })
+      .then(r => r.json());
+    assert.equal(failed.report.provider.status, 'failed');
+    assert.ok(failed.report.findings.some(finding => finding.code === 'external_check_failed'));
+
+    const second = await fetch(`${base}/api/auth/signup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Second Creator', email: 'second@example.com', password: 'test-password-2' })
+    }).then(r => r.json());
+    const isolated = await fetch(`${base}/api/videos/${videoId}/copyright-check`, {
+      method: 'POST', headers: { Authorization: `Bearer ${second.token}` }
+    });
+    assert.equal(isolated.status, 404);
+    dashboard = await fetch(`${base}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${second.token}` }
+    }).then(r => r.json());
+    assert.ok(!dashboard.videos.some(video => video.id === videoId));
+  }, { fetchImpl });
 });

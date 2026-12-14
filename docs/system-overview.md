@@ -55,3 +55,35 @@ fact-check. Targets are editable in Control Center.
   and a private test upload are completed live.
 - Vercel Hobby cron runs daily; hourly needs Pro or an external scheduler.
 - Browser-selected files are immediate-upload only unless stored in Blob.
+
+## Source Watcher, AI Video Factory, and Copyright Check
+
+Per-user `SourceAccount`, `SourcePost`, and `AiJob` records support TikTok,
+YouTube, Instagram, and Facebook. Third-party accounts are topic inspiration
+only: topic/facts are extracted, then a new angle, original script, visuals,
+voice, music, captions, thumbnail, and metadata are created. Source footage,
+images, music, script, thumbnail, and distinctive presentation must never be
+downloaded, reused, or closely recreated.
+
+Official routes only: YouTube Data API/RSS, Meta Graph API for managed or
+authorized Pages/IG professional accounts, TikTok Display API for authorized
+accounts, oEmbed where allowed, and manual/bulk URL import. No scraping or
+ToS/access-control bypass. Public third-party Instagram/Facebook monitoring
+and TikTok third-party monitoring require platform authorization/Research API
+approval; manual import remains available.
+
+AI providers are user-controlled: template fallback (clearly not AI), OpenAI,
+Gemini, or custom OpenAI-compatible endpoint with model/temperature/max tokens
+and write-only `AI_API_KEY`. Render workers receive the production package,
+poll/callback with an MP4 URL and asset-licence notes, or the job stops at
+`render_queued` for manual file attach. Vercel is not treated as a renderer.
+
+Copyright reports are stored on AI jobs and videos with history, licence
+assets, override audit, and YouTube claim status. Local similarity/media/
+licence/attribution/disclosure/template/trademark/likeness checks run after
+generation and before approval/scheduling/upload. Optional
+`COPYRIGHT_PROVIDER_URL`/`COPYRIGHT_PROVIDER_API_KEY` webhook adds external
+fingerprint/Content ID-like results. Defaults block high/blocked auto-approve
+and auto-upload; manual override needs explicit acknowledgement. This is a
+risk reducer, not clearance: Content ID and rights-holder claims can still
+occur, and uploaded videos start with claim status `not_checked`.

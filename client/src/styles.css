@@ -196,3 +196,33 @@ kbd { background: var(--soft); border-radius: 6px; padding: 0.1rem 0.35rem; }
   .topActions .pill, .userChip { display: none; }
   .barRow { grid-template-columns: 92px 1fr 30px; }
 }
+
+/* Source Watcher + AI Video Factory */
+.watcherStats { margin-bottom: 18px; }
+.bigStat { font-size: 1.35rem; font-weight: 800; }
+.sourceGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.sourceCard { border: 1px solid #eadfce; border-radius: 18px; padding: 16px; background: #fffaf0; display: grid; gap: 8px; }
+.postList, .jobList { display: grid; gap: 10px; max-height: 640px; overflow: auto; padding-right: 4px; }
+.postRow { display: flex; gap: 12px; border: 1px solid #eadfce; border-radius: 16px; padding: 12px; background: #fffaf0; }
+.postRow img { width: 72px; height: 96px; object-fit: cover; border-radius: 12px; }
+.postRow > div { display: grid; gap: 6px; min-width: 0; }
+.jobRow { display: flex; justify-content: space-between; gap: 12px; align-items: center; text-align: left; width: 100%; border: 1px solid #eadfce; background: #fffaf0; border-radius: 16px; padding: 12px; }
+.jobRow.selected { outline: 2px solid var(--coral); }
+.jobRow span { display: grid; gap: 4px; min-width: 0; }
+.jobDetail { margin-top: 18px; }
+.sceneList { display: grid; gap: 10px; padding-left: 20px; }
+.sceneList li { display: grid; gap: 3px; }
+.preWrap { white-space: pre-wrap; }
+.warnText { color: #9a3412; }
+details { margin: 14px 0; }
+summary { cursor: pointer; font-weight: 700; }
+
+/* Copyright risk panel */
+.copyrightPanel { border: 1px solid #eadfce; border-radius: 18px; padding: 16px; margin: 16px 0; background: #fffaf0; }
+.findingList { display: grid; gap: 10px; margin: 12px 0; }
+.finding { border-left: 5px solid #d6c7aa; background: white; border-radius: 12px; padding: 10px 12px; }
+.finding p { margin: 5px 0; }
+.finding.medium { border-left-color: #d97706; }
+.finding.high, .finding.blocked { border-left-color: #dc2626; }
+.finding.low, .finding.info { border-left-color: #65a30d; }
+.claimBox { border-top: 1px solid #eadfce; margin-top: 16px; padding-top: 8px; }

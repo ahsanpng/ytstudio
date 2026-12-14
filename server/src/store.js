@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { AppSecret, Event, PipelineItem, Session, Settings, User, Video, YouTubeConnection } from './models.js';
+import { AiJob, AppSecret, Event, PipelineItem, Session, Settings, SourceAccount, SourcePost, User, Video, YouTubeConnection } from './models.js';
 import { seedData } from './seed.js';
 
 const plain = doc => {
@@ -22,6 +22,9 @@ const seedFor = ownerId => {
   }));
   seed.events = seed.events.map(e => ({ ...e, id: `${prefix}-${e.id}`, ownerId, videoId: e.videoId ? `${prefix}-${e.videoId}` : null }));
   seed.settings = { ...seed.settings, ownerId };
+  seed.sources = [];
+  seed.sourcePosts = [];
+  seed.aiJobs = [];
   return seed;
 };
 
@@ -40,7 +43,9 @@ export class MemoryStore {
     const data = this.tenant(ownerId);
     return structuredClone({
       settings: data.settings, videos: data.videos, pipeline: data.pipeline,
-      events: [...data.events].reverse(), youtubeConnection: data.youtubeConnection || null
+      events: [...data.events].reverse(), youtubeConnection: data.youtubeConnection || null,
+      sources: data.sources || [], sourcePosts: [...(data.sourcePosts || [])].reverse(),
+      aiJobs: [...(data.aiJobs || [])].reverse()
     });
   }
   async saveVideo(ownerId, video) {
@@ -98,6 +103,39 @@ export class MemoryStore {
     const data = this.tenant(ownerId);
     if (data.appSecrets) delete data.appSecrets[key];
   }
+  async saveSource(ownerId, source) {
+    const data = this.tenant(ownerId); data.sources = data.sources || [];
+    const record = { ...structuredClone(source), ownerId };
+    const index = data.sources.findIndex(item => item.id === record.id);
+    if (index >= 0) data.sources[index] = record; else data.sources.push(record);
+    return structuredClone(record);
+  }
+  async deleteSource(ownerId, id) {
+    const data = this.tenant(ownerId);
+    data.sources = (data.sources || []).filter(item => item.id !== id);
+  }
+  async saveSourcePost(ownerId, post) {
+    const data = this.tenant(ownerId); data.sourcePosts = data.sourcePosts || [];
+    const record = { ...structuredClone(post), ownerId };
+    const index = data.sourcePosts.findIndex(item => item.id === record.id);
+    if (index >= 0) data.sourcePosts[index] = record; else data.sourcePosts.push(record);
+    return structuredClone(record);
+  }
+  async deleteSourcePost(ownerId, id) {
+    const data = this.tenant(ownerId);
+    data.sourcePosts = (data.sourcePosts || []).filter(item => item.id !== id);
+  }
+  async saveAiJob(ownerId, job) {
+    const data = this.tenant(ownerId); data.aiJobs = data.aiJobs || [];
+    const record = { ...structuredClone(job), ownerId };
+    const index = data.aiJobs.findIndex(item => item.id === record.id);
+    if (index >= 0) data.aiJobs[index] = record; else data.aiJobs.push(record);
+    return structuredClone(record);
+  }
+  async deleteAiJob(ownerId, id) {
+    const data = this.tenant(ownerId);
+    data.aiJobs = (data.aiJobs || []).filter(item => item.id !== id);
+  }
   async claimVideo(ownerId, videoId, claimId) {
     const video = this.tenant(ownerId).videos.find(item => item.id === videoId);
     if (!video || video.youtubeId || !['approved', 'scheduled'].includes(video.status)) return null;
@@ -141,16 +179,20 @@ export class MongoStore {
   }
   async dashboard(ownerId) {
     await this.ensureSeed(ownerId);
-    const [settings, videos, pipeline, events, youtubeConnection] = await Promise.all([
+    const [settings, videos, pipeline, events, youtubeConnection, sources, sourcePosts, aiJobs] = await Promise.all([
       Settings.findById(`settings:${ownerId}`),
       Video.find({ ownerId }).sort({ createdAt: 1 }),
       PipelineItem.find({ ownerId }).sort({ dayNumber: 1 }),
       Event.find({ ownerId }).sort({ createdAt: -1 }).limit(100),
-      YouTubeConnection.findById(`youtube:${ownerId}`)
+      YouTubeConnection.findById(`youtube:${ownerId}`),
+      SourceAccount.find({ ownerId }).sort({ createdAt: 1 }),
+      SourcePost.find({ ownerId }).sort({ fetchedAt: -1 }).limit(200),
+      AiJob.find({ ownerId }).sort({ updatedAt: -1 }).limit(200)
     ]);
     return {
       settings: plain(settings), videos: videos.map(plain), pipeline: pipeline.map(plain),
-      events: events.map(plain), youtubeConnection: plain(youtubeConnection)
+      events: events.map(plain), youtubeConnection: plain(youtubeConnection),
+      sources: sources.map(plain), sourcePosts: sourcePosts.map(plain), aiJobs: aiJobs.map(plain)
     };
   }
   async saveVideo(ownerId, video) {
@@ -189,6 +231,24 @@ export class MongoStore {
       { new: true, upsert: true, runValidators: true }));
   }
   async deleteSecret(ownerId, key) { await AppSecret.findByIdAndDelete(`${ownerId}:${key}`); }
+  async saveSource(ownerId, source) {
+    const { id, ...data } = source;
+    return plain(await SourceAccount.findOneAndUpdate({ _id: id, ownerId }, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
+  }
+  async deleteSource(ownerId, id) { await SourceAccount.deleteOne({ _id: id, ownerId }); }
+  async saveSourcePost(ownerId, post) {
+    const { id, ...data } = post;
+    return plain(await SourcePost.findOneAndUpdate({ _id: id, ownerId }, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
+  }
+  async deleteSourcePost(ownerId, id) { await SourcePost.deleteOne({ _id: id, ownerId }); }
+  async saveAiJob(ownerId, job) {
+    const { id, ...data } = job;
+    return plain(await AiJob.findOneAndUpdate({ _id: id, ownerId }, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
+  }
+  async deleteAiJob(ownerId, id) { await AiJob.deleteOne({ _id: id, ownerId }); }
   async claimVideo(ownerId, videoId, claimId) {
     return plain(await Video.findOneAndUpdate(
       { _id: videoId, ownerId, status: { $in: ['approved', 'scheduled'] }, youtubeId: { $in: [null, undefined] } },
@@ -210,7 +270,8 @@ export class MongoStore {
       User.findByIdAndDelete(id), Session.deleteMany({ userId: id }),
       Video.deleteMany({ ownerId: id }), PipelineItem.deleteMany({ ownerId: id }),
       Settings.deleteMany({ ownerId: id }), Event.deleteMany({ ownerId: id }),
-      YouTubeConnection.deleteMany({ ownerId: id }), AppSecret.deleteMany({ ownerId: id })
+      YouTubeConnection.deleteMany({ ownerId: id }), AppSecret.deleteMany({ ownerId: id }),
+      SourceAccount.deleteMany({ ownerId: id }), SourcePost.deleteMany({ ownerId: id }), AiJob.deleteMany({ ownerId: id })
     ]);
   }
   async createSession(session) {

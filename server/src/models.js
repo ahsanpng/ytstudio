@@ -26,7 +26,11 @@ const videoSchema = new mongoose.Schema({
   publishAt: Date, status: { type: String, enum: VIDEO_STATUSES, default: 'draft' },
   youtubeId: String, youtubeUrl: String, error: String, views: Number, notes: String,
   approvedAt: Date, uploadedAt: Date,
-  scheduleBatchId: String, scheduleRule: mongoose.Schema.Types.Mixed, claimId: String, claimedAt: Date
+  scheduleBatchId: String, scheduleRule: mongoose.Schema.Types.Mixed, claimId: String, claimedAt: Date,
+  sourcePostId: String, aiJobId: String, sourceAttribution: String, pinnedComment: String,
+  copyrightReport: mongoose.Schema.Types.Mixed, copyrightHistory: [mongoose.Schema.Types.Mixed],
+  copyrightAssets: mongoose.Schema.Types.Mixed, copyrightOverride: mongoose.Schema.Types.Mixed,
+  youtubeClaimStatus: String, youtubeClaimDetail: String, youtubeClaimCheckedAt: Date
 }, { timestamps: { createdAt: true, updatedAt: true } });
 
 const pipelineSchema = new mongoose.Schema({
@@ -79,6 +83,34 @@ const appSecretSchema = new mongoose.Schema({
   ownerId: { type: String, index: true }, key: String,
   encryptedValue: String, maskedLast4: String
 }, { timestamps: true });
+const sourceAccountSchema = new mongoose.Schema({
+  _id: { type: String, required: true }, ownerId: { type: String, index: true },
+  platform: { type: String, enum: ['tiktok', 'youtube', 'instagram', 'facebook'], required: true },
+  name: String, handle: String, accountId: String, profileUrl: String,
+  checkIntervalMinutes: { type: Number, default: 360 }, enabled: { type: Boolean, default: true },
+  autoCreateDraft: { type: Boolean, default: true }, autoApprove: { type: Boolean, default: false },
+  maxPostsPerCheck: { type: Number, default: 10 },
+  includeKeywords: [String], excludeKeywords: [String],
+  lastCheckedAt: Date, nextCheckAt: Date, lastError: String, failureCount: { type: Number, default: 0 }
+}, { timestamps: true });
+const sourcePostSchema = new mongoose.Schema({
+  _id: { type: String, required: true }, ownerId: { type: String, index: true },
+  sourceId: String, platform: String, externalId: String, dedupeKey: String,
+  url: String, title: String, caption: String, description: String, author: String,
+  publishedAt: Date, thumbnailUrl: String, mediaUrl: String,
+  metrics: mongoose.Schema.Types.Mixed, raw: mongoose.Schema.Types.Mixed,
+  fetchedAt: Date, status: String, aiJobId: String
+}, { timestamps: true });
+const aiJobSchema = new mongoose.Schema({
+  _id: { type: String, required: true }, ownerId: { type: String, index: true },
+  sourceId: String, sourcePostId: String, platform: String,
+  stage: String, package: mongoose.Schema.Types.Mixed, history: [mongoose.Schema.Types.Mixed],
+  source1: String, source2: String, factCheckStatus: String,
+  checklist: checklistSchema, externalRenderId: String, renderedFileUrl: String,
+  videoId: String, error: String, renderDetail: String,
+  copyrightReport: mongoose.Schema.Types.Mixed, copyrightHistory: [mongoose.Schema.Types.Mixed],
+  copyrightAssets: mongoose.Schema.Types.Mixed, copyrightOverride: mongoose.Schema.Types.Mixed
+}, { timestamps: true, strict: false });
 const userSchema = new mongoose.Schema({
   _id: { type: String, required: true },
   name: String, email: { type: String, required: true, unique: true, lowercase: true },
@@ -97,6 +129,11 @@ export const Video = mongoose.models.Video || mongoose.model('Video', videoSchem
 export const PipelineItem = mongoose.models.PipelineItem || mongoose.model('PipelineItem', pipelineSchema);
 export const Settings = mongoose.models.Settings || mongoose.model('Settings', settingsSchema);
 export const Event = mongoose.models.Event || mongoose.model('Event', eventSchema);
+export const SourceAccount = mongoose.models.SourceAccount || mongoose.model('SourceAccount', sourceAccountSchema);
+export const SourcePost = mongoose.models.SourcePost || mongoose.model('SourcePost', sourcePostSchema);
+export const AiJob = mongoose.models.AiJob || mongoose.model('AiJob', aiJobSchema);
 
 videoSchema.index({ ownerId: 1, reference: 1 }, { unique: true });
 pipelineSchema.index({ ownerId: 1, dayNumber: 1 }, { unique: true });
+sourcePostSchema.index({ ownerId: 1, dedupeKey: 1 }, { unique: true });
+aiJobSchema.index({ ownerId: 1, sourcePostId: 1 });
