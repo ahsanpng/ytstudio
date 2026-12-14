@@ -9,7 +9,9 @@ const trimSlash = value => String(value || '').replace(/\/+$/, '');
 
 // Redirect URI can be explicit or derived from the deployed app URL.
 export function youtubeConfig(env = process.env, requestOrigin = '') {
-  const appUrl = trimSlash(env.APP_URL || (env.VERCEL_URL ? `https://${env.VERCEL_URL}` : '') || requestOrigin);
+  const productionUrl = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : '';
+  const deploymentUrl = env.VERCEL_URL ? `https://${env.VERCEL_URL}` : '';
+  const appUrl = trimSlash(env.APP_URL || requestOrigin || productionUrl || deploymentUrl);
   const redirectUri = env.GOOGLE_REDIRECT_URI || (appUrl ? `${appUrl}/api/youtube/callback` : '');
   const values = {
     GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID || '',
