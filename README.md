@@ -58,6 +58,21 @@ npm test
 npm run build
 ```
 
+## Deploy on Vercel
+
+The repo includes `vercel.json` and `api/index.js` for Vercel.
+
+- Root Directory: `./`
+- Framework Preset: Other
+- Install Command: `npm install`
+- Build Command: `npm run build`
+- Output Directory: `client/dist`
+
+Set `MONGODB_URI` in Vercel Environment Variables for persistent data.
+Without it, the API uses seeded in-memory demo data that can reset.
+Do not add a YouTube token until the upload adapter and channel verification
+are ready.
+
 ## Structure
 
 ```text
