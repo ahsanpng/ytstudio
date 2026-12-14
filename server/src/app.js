@@ -125,7 +125,14 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
     });
   };
 
-  const requestOrigin = req => req ? `${req.protocol}://${req.get('host')}` : '';
+  const requestOrigin = req => {
+    if (!req) return '';
+    const host = req.get('host');
+    const forwarded = String(req.get('x-forwarded-proto') || '').split(',')[0].trim();
+    const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(host || '');
+    const protocol = forwarded || (local ? req.protocol : 'https');
+    return `${protocol}://${host}`;
+  };
   const systemStatus = async req => {
     const { resolved, sources } = await resolveEnv(req?.user?.id);
     const youtube = youtubeConfigStatus(resolved, requestOrigin(req));
