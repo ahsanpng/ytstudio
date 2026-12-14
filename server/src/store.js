@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { Event, PipelineItem, Settings, Video } from './models.js';
+import { AppSecret, Event, PipelineItem, Session, Settings, User, Video, YouTubeConnection } from './models.js';
 import { seedData } from './seed.js';
 
 const plain = doc => {
@@ -10,94 +11,220 @@ const plain = doc => {
   delete value.__v;
   return value;
 };
+// Seed IDs are namespaced per user so tenants never collide.
+const seedFor = ownerId => {
+  const seed = seedData();
+  const prefix = crypto.createHash('sha256').update(ownerId).digest('hex').slice(0, 8);
+  seed.videos = seed.videos.map(v => ({ ...v, id: `${prefix}-${v.id}`, ownerId }));
+  seed.pipeline = seed.pipeline.map(p => ({
+    ...p, id: `${prefix}-${p.id}`, ownerId,
+    videoId: p.videoId ? `${prefix}-${p.videoId}` : null
+  }));
+  seed.events = seed.events.map(e => ({ ...e, id: `${prefix}-${e.id}`, ownerId, videoId: e.videoId ? `${prefix}-${e.videoId}` : null }));
+  seed.settings = { ...seed.settings, ownerId };
+  return seed;
+};
 
-// Memory store keeps tests fast and Mongo-free.
+// Memory store keeps tests fast and Mongo-free, with per-user tenants.
 export class MemoryStore {
-  constructor(data = seedData()) {
-    this.data = structuredClone(data);
+  constructor() {
+    this.tenants = new Map();
+    this.users = new Map();
+    this.sessions = new Map();
   }
-  async dashboard() {
+  tenant(ownerId) {
+    if (!this.tenants.has(ownerId)) this.tenants.set(ownerId, seedFor(ownerId));
+    return this.tenants.get(ownerId);
+  }
+  async dashboard(ownerId) {
+    const data = this.tenant(ownerId);
     return structuredClone({
-      settings: this.data.settings,
-      videos: this.data.videos,
-      pipeline: this.data.pipeline,
-      events: [...this.data.events].reverse()
+      settings: data.settings, videos: data.videos, pipeline: data.pipeline,
+      events: [...data.events].reverse(), youtubeConnection: data.youtubeConnection || null
     });
   }
-  async saveVideo(video) {
-    const index = this.data.videos.findIndex(item => item.id === video.id);
-    if (index >= 0) this.data.videos[index] = structuredClone(video);
-    else this.data.videos.push(structuredClone(video));
+  async saveVideo(ownerId, video) {
+    const data = this.tenant(ownerId);
+    const record = { ...structuredClone(video), ownerId };
+    const index = data.videos.findIndex(item => item.id === record.id);
+    if (index >= 0) data.videos[index] = record; else data.videos.push(record);
+    return structuredClone(record);
+  }
+  async deleteVideo(ownerId, id) {
+    const data = this.tenant(ownerId);
+    data.videos = data.videos.filter(item => item.id !== id);
+  }
+  async savePipeline(ownerId, item) {
+    const data = this.tenant(ownerId);
+    const record = { ...structuredClone(item), ownerId };
+    const index = data.pipeline.findIndex(entry => entry.id === record.id);
+    if (index >= 0) data.pipeline[index] = record; else data.pipeline.push(record);
+    return structuredClone(record);
+  }
+  async deletePipeline(ownerId, id) {
+    const data = this.tenant(ownerId);
+    data.pipeline = data.pipeline.filter(item => item.id !== id);
+  }
+  async saveSettings(ownerId, settings) {
+    const data = this.tenant(ownerId);
+    data.settings = { ...structuredClone(settings), ownerId };
+    return structuredClone(data.settings);
+  }
+  async addEvent(ownerId, event) {
+    this.tenant(ownerId).events.push({ ...structuredClone(event), ownerId });
+  }
+  async getYouTubeConnection(ownerId) {
+    const value = this.tenant(ownerId).youtubeConnection;
+    return value ? structuredClone(value) : null;
+  }
+  async saveYouTubeConnection(ownerId, connection) {
+    const record = { ...structuredClone(connection), ownerId };
+    this.tenant(ownerId).youtubeConnection = record;
+    return structuredClone(record);
+  }
+  async deleteYouTubeConnection(ownerId) { this.tenant(ownerId).youtubeConnection = null; }
+  async listSecrets(ownerId) { return structuredClone(Object.values(this.tenant(ownerId).appSecrets || {})); }
+  async getSecret(ownerId, key) {
+    const value = this.tenant(ownerId).appSecrets?.[key];
+    return value ? structuredClone(value) : null;
+  }
+  async saveSecret(ownerId, secret) {
+    const data = this.tenant(ownerId);
+    data.appSecrets = data.appSecrets || {};
+    data.appSecrets[secret.key] = { ...structuredClone(secret), ownerId };
+    return structuredClone(data.appSecrets[secret.key]);
+  }
+  async deleteSecret(ownerId, key) {
+    const data = this.tenant(ownerId);
+    if (data.appSecrets) delete data.appSecrets[key];
+  }
+  async claimVideo(ownerId, videoId, claimId) {
+    const video = this.tenant(ownerId).videos.find(item => item.id === videoId);
+    if (!video || video.youtubeId || !['approved', 'scheduled'].includes(video.status)) return null;
+    video.status = 'uploading'; video.claimId = claimId; video.claimedAt = new Date().toISOString();
     return structuredClone(video);
   }
-  async deleteVideo(id) {
-    this.data.videos = this.data.videos.filter(item => item.id !== id);
+  async createUser(user) { this.users.set(user.email, structuredClone(user)); return structuredClone(user); }
+  async findUserByEmail(email) { const u = this.users.get(email); return u ? structuredClone(u) : null; }
+  async findUserById(id) { const u = [...this.users.values()].find(x => x.id === id); return u ? structuredClone(u) : null; }
+  async updateUser(id, changes) {
+    const user = [...this.users.values()].find(x => x.id === id);
+    if (!user) return null;
+    Object.assign(user, changes);
+    return structuredClone(user);
   }
-  async savePipeline(item) {
-    const index = this.data.pipeline.findIndex(entry => entry.id === item.id);
-    if (index >= 0) this.data.pipeline[index] = structuredClone(item);
-    else this.data.pipeline.push(structuredClone(item));
-    return structuredClone(item);
+  async deleteUser(id) {
+    const user = [...this.users.values()].find(x => x.id === id);
+    if (user) this.users.delete(user.email);
+    this.tenants.delete(id);
+    for (const [hash, session] of this.sessions) if (session.userId === id) this.sessions.delete(hash);
   }
-  async deletePipeline(id) {
-    this.data.pipeline = this.data.pipeline.filter(item => item.id !== id);
+  async createSession(session) { this.sessions.set(session.tokenHash, structuredClone(session)); }
+  async findSession(tokenHash) { const s = this.sessions.get(tokenHash); return s ? structuredClone(s) : null; }
+  async deleteSession(tokenHash) { this.sessions.delete(tokenHash); }
+  async deleteUserSessions(userId) {
+    for (const [hash, session] of this.sessions) if (session.userId === userId) this.sessions.delete(hash);
   }
-  async saveSettings(settings) {
-    this.data.settings = structuredClone(settings);
-    return structuredClone(settings);
-  }
-  async addEvent(event) {
-    this.data.events.push(structuredClone(event));
-  }
+  async listOwnerIds() { return [...this.users.values()].map(u => u.id); }
 }
 
-// Mongo store is the production persistence layer.
+// Mongo store is the production persistence layer, scoped by ownerId.
 export class MongoStore {
-  async ensureSeed() {
-    if (await Video.countDocuments()) return;
-    const seed = seedData();
-    await Settings.create({ _id: 'settings', ...seed.settings });
+  async ensureSeed(ownerId) {
+    if (await Video.countDocuments({ ownerId })) return;
+    const seed = seedFor(ownerId);
+    await Settings.findByIdAndUpdate(`settings:${ownerId}`, { ownerId, ...seed.settings },
+      { upsert: true, runValidators: true });
     await Video.insertMany(seed.videos.map(({ id, ...video }) => ({ _id: id, ...video })));
     await PipelineItem.insertMany(seed.pipeline.map(({ id, ...item }) => ({ _id: id, ...item })));
     await Event.insertMany(seed.events.map(({ id, ...event }) => ({ _id: id, ...event })));
   }
-  async dashboard() {
-    await this.ensureSeed();
-    const [settings, videos, pipeline, events] = await Promise.all([
-      Settings.findById('settings'),
-      Video.find().sort({ createdAt: 1 }),
-      PipelineItem.find().sort({ dayNumber: 1 }),
-      Event.find().sort({ createdAt: -1 }).limit(100)
+  async dashboard(ownerId) {
+    await this.ensureSeed(ownerId);
+    const [settings, videos, pipeline, events, youtubeConnection] = await Promise.all([
+      Settings.findById(`settings:${ownerId}`),
+      Video.find({ ownerId }).sort({ createdAt: 1 }),
+      PipelineItem.find({ ownerId }).sort({ dayNumber: 1 }),
+      Event.find({ ownerId }).sort({ createdAt: -1 }).limit(100),
+      YouTubeConnection.findById(`youtube:${ownerId}`)
     ]);
     return {
-      settings: plain(settings),
-      videos: videos.map(plain),
-      pipeline: pipeline.map(plain),
-      events: events.map(plain)
+      settings: plain(settings), videos: videos.map(plain), pipeline: pipeline.map(plain),
+      events: events.map(plain), youtubeConnection: plain(youtubeConnection)
     };
   }
-  async saveVideo(video) {
+  async saveVideo(ownerId, video) {
     const { id, ...data } = video;
-    return plain(await Video.findByIdAndUpdate(id, data, { new: true, upsert: true, runValidators: true }));
+    return plain(await Video.findOneAndUpdate({ _id: id, ownerId }, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
   }
-  async deleteVideo(id) { await Video.findByIdAndDelete(id); }
-  async savePipeline(item) {
+  async deleteVideo(ownerId, id) { await Video.deleteOne({ _id: id, ownerId }); }
+  async savePipeline(ownerId, item) {
     const { id, ...data } = item;
-    return plain(await PipelineItem.findByIdAndUpdate(id, data, { new: true, upsert: true, runValidators: true }));
+    return plain(await PipelineItem.findOneAndUpdate({ _id: id, ownerId }, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
   }
-  async deletePipeline(id) { await PipelineItem.findByIdAndDelete(id); }
-  async saveSettings(settings) {
+  async deletePipeline(ownerId, id) { await PipelineItem.deleteOne({ _id: id, ownerId }); }
+  async saveSettings(ownerId, settings) {
     const { id, ...data } = settings;
-    return plain(await Settings.findByIdAndUpdate('settings', data, { new: true, upsert: true, runValidators: true }));
+    return plain(await Settings.findByIdAndUpdate(`settings:${ownerId}`, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
   }
-  async addEvent(event) {
+  async addEvent(ownerId, event) {
     const { id, ...data } = event;
-    await Event.create({ _id: id, ...data });
+    await Event.create({ _id: id, ...data, ownerId });
   }
+  async getYouTubeConnection(ownerId) { return plain(await YouTubeConnection.findById(`youtube:${ownerId}`)); }
+  async saveYouTubeConnection(ownerId, connection) {
+    const { id, ...data } = connection;
+    return plain(await YouTubeConnection.findByIdAndUpdate(`youtube:${ownerId}`, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
+  }
+  async deleteYouTubeConnection(ownerId) { await YouTubeConnection.findByIdAndDelete(`youtube:${ownerId}`); }
+  async listSecrets(ownerId) { return (await AppSecret.find({ ownerId })).map(plain); }
+  async getSecret(ownerId, key) { return plain(await AppSecret.findById(`${ownerId}:${key}`)); }
+  async saveSecret(ownerId, secret) {
+    const { id, ...data } = secret;
+    return plain(await AppSecret.findByIdAndUpdate(`${ownerId}:${secret.key}`, { ...data, ownerId },
+      { new: true, upsert: true, runValidators: true }));
+  }
+  async deleteSecret(ownerId, key) { await AppSecret.findByIdAndDelete(`${ownerId}:${key}`); }
+  async claimVideo(ownerId, videoId, claimId) {
+    return plain(await Video.findOneAndUpdate(
+      { _id: videoId, ownerId, status: { $in: ['approved', 'scheduled'] }, youtubeId: { $in: [null, undefined] } },
+      { status: 'uploading', claimId, claimedAt: new Date() },
+      { new: true }
+    ));
+  }
+  async createUser(user) {
+    const { id, ...data } = user;
+    return plain(await User.create({ _id: id, ...data }));
+  }
+  async findUserByEmail(email) { return plain(await User.findOne({ email })); }
+  async findUserById(id) { return plain(await User.findById(id)); }
+  async updateUser(id, changes) {
+    return plain(await User.findByIdAndUpdate(id, changes, { new: true, runValidators: true }));
+  }
+  async deleteUser(id) {
+    await Promise.all([
+      User.findByIdAndDelete(id), Session.deleteMany({ userId: id }),
+      Video.deleteMany({ ownerId: id }), PipelineItem.deleteMany({ ownerId: id }),
+      Settings.deleteMany({ ownerId: id }), Event.deleteMany({ ownerId: id }),
+      YouTubeConnection.deleteMany({ ownerId: id }), AppSecret.deleteMany({ ownerId: id })
+    ]);
+  }
+  async createSession(session) {
+    const { id, ...data } = session;
+    await Session.create({ _id: id, ...data });
+  }
+  async findSession(tokenHash) { return plain(await Session.findOne({ tokenHash })); }
+  async deleteSession(tokenHash) { await Session.deleteOne({ tokenHash }); }
+  async deleteUserSessions(userId) { await Session.deleteMany({ userId }); }
+  async listOwnerIds() { return (await User.find().select('_id')).map(u => u._id); }
 }
 
 export async function createStore() {
-  // Without Mongo configured, run with seeded memory data for local review.
+  // Without Mongo configured, run with per-user memory tenants for local review.
   if (!process.env.MONGODB_URI) return new MemoryStore();
   await mongoose.connect(process.env.MONGODB_URI);
   return new MongoStore();

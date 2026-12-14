@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, videoReference } from './utils.js';
+import { DEFAULT_SETTINGS, scoreIdea, videoReference } from './utils.js';
 
 const pipelineSeed = [
   ['Why Do We Say OK? It Started as a Joke', 'OK began as a joke abbreviation for “oll korrect” in 1839.', 'approval'],
@@ -33,6 +33,17 @@ const pipelineSeed = [
   ['The Real Story of the Bermuda Triangle', 'What really happens inside the Bermuda Triangle?', 'idea']
 ];
 
+function inferCategory(title) {
+  const text = title.toLowerCase();
+  if (/sun|moon|ozone|space/.test(text)) return 'Space';
+  if (/brain|dream|goosebumps|yawn|onion/.test(text)) return 'Human Body';
+  if (/sky|ocean|earth|lightning|water|toast/.test(text)) return 'Earth';
+  if (/photograph|concrete|roads|gold|library/.test(text)) return 'Inventions';
+  if (/roanoke|bermuda|lost|vanished/.test(text)) return 'Mysteries';
+  if (/penguin|shark|wall|titanic|roman|cleopatra|war|colony|port royal/.test(text)) return 'History';
+  return 'Science';
+}
+
 // Seed data is clearly demo data until a real upload is verified.
 export function seedData() {
   const dayOne = {
@@ -49,6 +60,10 @@ export function seedData() {
     youtubeUrl: null,
     error: null,
     views: null,
+    category: 'History', format: 'Why?', thumbnailText: 'A JOKE BECAME OK',
+    script: '', source1: '', source2: '', factCheckStatus: 'two_sources',
+    scores: scoreIdea({ title: 'Why Do We Say OK? It Started as a Joke', hook: 'OK began as a joke abbreviation for oll korrect in 1839.' }),
+    checklist: { script: true, sources: true, visuals: true, voice: true, captions: true, selfCheck: true },
     notes: 'Demo seed draft for the first private test upload after approval.',
     createdAt: new Date().toISOString(),
     approvedAt: null,
@@ -58,19 +73,26 @@ export function seedData() {
 
   return {
     settings: { id: 'settings', ...DEFAULT_SETTINGS },
+    youtubeConnection: null,
+    appSecrets: {},
     videos: [dayOne],
-    pipeline: pipelineSeed.map(([title, hook, stage], index) => ({
-      id: `pipeline-${index + 1}`,
-      dayNumber: index + 1,
-      title,
-      hook,
-      stage,
-      notes: index === 0
-        ? 'Demo seed item linked to the Day 1 draft.'
-        : 'Fact-check in two reliable sources before scripting.',
-      videoId: index === 0 ? 'day-1' : null,
-      updatedAt: new Date().toISOString()
-    })),
+    pipeline: pipelineSeed.map(([title, hook, stage], index) => {
+      const category = inferCategory(title);
+      const format = title.includes(' vs ') ? 'X vs Y' : title.startsWith('Why') ? 'Why?' : /\d/.test(title) ? 'Number shock' : 'What happened?';
+      return {
+        id: `pipeline-${index + 1}`, dayNumber: index + 1, title, hook, stage,
+        category, format, script: '', source1: '', source2: '',
+        factCheckStatus: index === 0 ? 'two_sources' : 'not_started',
+        visualNotes: '10-12 different scenes. No repeated visual. Hook in the first second.',
+        thumbnailText: title.replace(/[^A-Za-z0-9 ]/g, '').split(' ').slice(0, 4).join(' ').toUpperCase(),
+        targetSeconds: 26, scores: scoreIdea({ title, hook }),
+        checklist: index === 0
+          ? { script: true, sources: true, visuals: true, voice: true, captions: true, selfCheck: true }
+          : { script: false, sources: false, visuals: false, voice: false, captions: false, selfCheck: false },
+        notes: index === 0 ? 'Demo seed item linked to the Day 1 draft.' : 'Fact-check in two reliable sources before scripting.',
+        videoId: index === 0 ? 'day-1' : null, updatedAt: new Date().toISOString()
+      };
+    }),
     events: [{
       id: 'event-seed',
       videoId: 'day-1',

@@ -9,11 +9,17 @@
     "start": "npm run start --workspace server",
     "test": "npm run test --workspace server"
   },
-  "workspaces": ["client", "server"],
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "mongoose": "^8.9.5"
   },
-  "devDependencies": { "concurrently": "^9.1.0" }
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
 }
