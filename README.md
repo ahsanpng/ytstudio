@@ -3,8 +3,8 @@
 English-only creator operating system for a faceless History + Science
 Facts Shorts channel. **This repo is the frontend interface only** — all
 business logic (auth/session, database, media storage/validation, secrets,
-settings, scheduling, copyright, watcher, AI, scoring, script checks, bulk
-parsing/validation, schedule math, title variations, settings defaults,
+settings, scheduling, copyright, watcher, AI, scoring, bulk
+parsing/validation, schedule math, settings defaults,
 copyright testing) lives in the
 backend repo `ahsanpng/ytstudio-indol`
 (https://ytstudio-indol.vercel.app/). The frontend sends input to same-origin
@@ -14,24 +14,26 @@ videos, channel connection, settings, and secrets.
 
 ## What it does
 
-- **Today:** next best action, mission checklist, coverage, countdown, blockers
-- **Topics:** from Watch Accounts and your own input; no starter-idea bank
-- **Script Room:** hook/script editing, duration and scene estimates, two sources
-- **Board:** drag-and-drop production stages with readiness checklists
-- **Publish:** bulk CSV/JSON/file import, phone preview, metadata quality,
-  bulk approve, schedule preview, auto-schedule, metadata export
-- **Calendar:** 14-day schedule, fill empty slots, reschedule
-- **Insights:** honest local numbers only; no fake YouTube analytics
-- **Setup:** guided wizard, write-only secrets, Connect YouTube, private test
-- **Control:** schedule, publishing, production, automation, account settings
+- **Dashboard:** status, next step, and paste-channel-link only
+- **Watch Accounts:** accounts plus loaded-videos grid (All / Newest /
+  Oldest / Most viewed); topics come from watched accounts and your own input
+- **Management:** download → SEO → AI recreate → copyright → schedule →
+  upload pipeline stages, per-account on/off, pause/resume/run now
+- **Content:** videos table, bulk CSV/JSON/file import, calendar, bulk
+  approve, schedule preview, auto-schedule
+- **Copyright:** backend copyright test tool only
+- **Automation:** on/off, pause/resume/run now, posts per day and time
+- **Media tools:** backend ffmpeg download/probe/thumbnail/audio/convert
+- **Setup:** connect channel, storage, and write-only keys, private test
+- **Settings:** posting, defaults, account, and backup (advanced collapsed)
 
 Bulk flow: add many videos → preview exact schedule → approve → cron posts
 due approved videos automatically when channel, test, and storage are ready.
 
 ## Page map
 
-- **Dashboard:** Studio-style channel summary, latest video, alerts, activity, next step, Watch Accounts and Automation status. Local data only; no fake views or revenue.
-- **Content:** Studio-style video management with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; search/filter/sort, bulk actions, bulk import, calendar, and a video editor with Details, Copyright, Fact check, Schedule, and Analytics/Activity tabs.
+- **Dashboard:** status line, one next step, and paste-channel-link only.
+- **Content:** videos table with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; bulk actions, bulk import and calendar (under Scheduled), and a video editor with Details, Copyright, Fact check, Schedule, and Activity tabs.
 - **Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, see found posts, and open AI videos. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
 - **Copyright:** interface for the backend Copyright Testing tool — select a
   video/AI job or paste an ad-hoc draft (title/script/source text), run/rerun
@@ -39,11 +41,11 @@ due approved videos automatically when channel, test, and storage are ready.
   similarity, checked-at, disclaimer), test history, and acknowledged
   override. Topic only, original video; the checker reduces risk, it is not
   clearance.
-- **Automation:** full check → fetch → AI create → copyright/fact check → approve → schedule → upload chain with status, toggles, next run, blockers, and activity.
-- **Analytics:** honest local workspace analytics only until real YouTube analytics data is connected.
-- **Setup:** channel connect, database, AI, video maker/render, storage/timer, private test, and secrets grouped by purpose.
-- **Settings:** channel/upload defaults, AI creation, copyright safety, automation, and account.
-- **More tools:** Script editor, Production board, local numbers, and Activity. Topics come from Watch Accounts and your own input.
+- **Management:** pipeline stages (loaded → downloading → SEO extracted → AI recreating → rendering → copyright check → scheduled → uploaded, plus held/failed/needs check), per-account on/off, pause/resume/run now, retry for held/failed.
+- **Automation:** on/off toggles, pause/resume/run now, posts per day and posting time, blockers, and the activity log.
+- **Media tools:** backend ffmpeg download, probe, thumbnail, extract audio, convert 9:16.
+- **Setup:** connect channel, storage, and keys; private test.
+- **Settings:** posting, defaults, account, and backup; advanced production/AI/copyright options collapsed.
 
 ## Activity-flow map
 

@@ -2,26 +2,27 @@
 
 ## Product
 
-Shorts Factory is a creator operating system, not a generic admin dashboard:
-mission control, script/fact-check workspace, production board,
-bulk publish queue with phone preview, calendar, honest local insights,
-guided setup with real YouTube OAuth, and a user-owned Settings.
+Shorts Factory is a creator operating system with one clear purpose per
+page: Dashboard (status + next step + paste link), Watch Accounts,
+Management pipeline, Content (bulk import + calendar), Copyright test,
+Automation on/off + schedule, Media tools (ffmpeg), Setup (channel +
+storage + keys), and Settings (few controls + backup).
 
 ## Page map
 
-- **Dashboard:** Studio-style channel summary, latest video, alerts, activity, next step, Watch Accounts and Automation status. Local data only; no fake views or revenue.
-- **Content:** Studio-style video management with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; search/filter/sort, bulk actions, bulk import, calendar, and a video editor with Details, Copyright, Fact check, Schedule, and Analytics/Activity tabs.
+- **Dashboard:** status line, one next step, and paste-channel-link only.
+- **Content:** videos table with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; bulk actions, bulk import and calendar (under Scheduled), and a video editor with Details, Copyright, Fact check, Schedule, and Activity tabs.
 - **Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, see found posts, and open AI videos. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
 - **Copyright:** interface for the backend Copyright Testing tool — select a
   video/AI job or paste an ad-hoc draft, run/rerun, backend report
   (risk/level/findings+fixes/similarity/checked-at/disclaimer), history,
   acknowledged override. Topic only, original video; the checker reduces
   risk, it is not clearance.
-- **Automation:** full check → fetch → AI create → copyright/fact check → approve → schedule → upload chain with status, toggles, next run, blockers, and activity.
-- **Analytics:** honest local workspace analytics only until real YouTube analytics data is connected.
-- **Setup:** channel connect, database, AI, video maker/render, storage/timer, private test, and secrets grouped by purpose.
-- **Settings:** channel/upload defaults, AI creation, copyright safety, automation, and account.
-- **More tools:** Script editor, Production board, local numbers, and Activity. Topics come from Watch Accounts and the user's own input.
+- **Management:** pipeline stages (loaded → downloading → SEO extracted → AI recreating → rendering → copyright check → scheduled → uploaded, plus held/failed/needs check), per-account on/off, pause/resume/run now, retry for held/failed.
+- **Automation:** on/off toggles, pause/resume/run now, posts per day and posting time, blockers, and the activity log.
+- **Media tools:** backend ffmpeg download, probe, thumbnail, extract audio, convert 9:16.
+- **Setup:** connect channel, storage, and keys; private test.
+- **Settings:** posting, defaults, account, and backup; advanced production/AI/copyright options collapsed.
 
 ## Interface rules
 
@@ -60,7 +61,7 @@ guided setup with real YouTube OAuth, and a user-owned Settings.
   backend state, collects input, and displays backend verdicts. It contains
   no server code, no business logic (no auth/session handling or stored
   tokens, no database/media control or file type/size verdicts, no
-  metadata/script scoring, no bulk CSV/JSON parsing or validation, no
+  metadata scoring, no bulk CSV/JSON parsing or validation, no
   schedule/timezone math, no title generation, no copyright risk
   computation, no hardcoded settings defaults), no secrets, and no env
   vars. The only browser storage is the sidebar collapsed preference. Word-count and setup/next-step
@@ -70,7 +71,7 @@ guided setup with real YouTube OAuth, and a user-owned Settings.
   database, media validation/storage (`/api/media/upload`,
   `/api/videos/:id/upload-file`), workspace export/import, dashboard,
   production, tools (`/api/tools/metadata-score`, `/api/tools/script-check`,
-  `/api/tools/bulk-validate`, `/api/tools/variations`), copyright testing
+  `/api/tools/bulk-validate`), copyright testing
   (`/api/copyright/test`, `/history`, `/override`), settings/defaults,
   scheduling, calendar, secrets, watcher (including
   `/api/channels/load`, server-filtered `/api/source-posts`, load-more),

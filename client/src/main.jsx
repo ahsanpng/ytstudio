@@ -5,31 +5,23 @@ import { CustomAccordion, CustomCheckbox, CustomDate, CustomDateTime, CustomFile
 
 const VIEWS = [
   ['dashboard', 'Dashboard', '▦'], ['content', 'Content', '▤'], ['sources', 'Watch Accounts', '◎'],
-  ['copyright', 'Copyright', '⛨'], ['automation', 'Automation', '↻'], ['analytics', 'Analytics', '⌁'],
-  ['setup', 'Setup', '✓'], ['settings', 'Settings', '⚙'], ['more', 'More tools', '•••']
+  ['management', 'Management', '≡'],
+  ['copyright', 'Copyright', '⛨'], ['automation', 'Automation', '↻'],
+  ['setup', 'Setup', '✓'], ['settings', 'Settings', '⚙'], ['more', 'Media tools', '•••']
 ];
 const MOBILE_VIEWS = [
   ['dashboard', 'Dashboard'], ['content', 'Content'], ['createMenu', 'Create'], ['sources', 'Watch'], ['more', 'More']
 ];
-const FLOW_STEPS = [
-  ['1', 'Watch another account', 'Choose a TikTok, YouTube, Instagram, or Facebook account to watch.'],
-  ['2', 'Fetch new posts', 'The system finds new post topics. It does not copy the post.'],
-  ['3', 'AI creates original video', 'AI writes a new script and prepares new visuals, voice, and captions.'],
-  ['4', 'Copyright + fact check', 'Check similarity, licences, and facts before approval.'],
-  ['5', 'Schedule / upload', 'Approve the finished video and choose when it should post.']
-];
-const VIEW_ALIASES = { home:'dashboard', today:'dashboard', watcher:'sources', create:'content', review:'content', publish:'content', schedule:'content', calendar:'content', control:'settings', ideas:'dashboard', idea:'dashboard', script:'more', board:'more', insights:'analytics', activity:'more' };
+const VIEW_ALIASES = { home:'dashboard', today:'dashboard', watcher:'sources', manager:'management', create:'content', review:'content', publish:'content', schedule:'content', calendar:'content', control:'settings', ideas:'dashboard', idea:'dashboard', script:'dashboard', board:'dashboard', insights:'dashboard', analytics:'dashboard', activity:'automation' };
 const VALID_VIEWS = VIEWS.map(([id]) => id);
 const normalizeView = view => {
   const next = VIEW_ALIASES[view] || view;
   return VALID_VIEWS.includes(next) ? next : 'dashboard';
 };
-const STAGES = ['idea', 'script', 'fact_check', 'visuals_voice', 'render', 'self_check', 'approval', 'scheduled', 'uploaded'];
-const stageLabel = stage => stage === 'idea' ? 'Topic' : stage.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+const stageLabel = stage => String(stage).replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 const fmtDate = value => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Asia/Karachi', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
 }) : 'Not scheduled';
-const words = text => String(text || '').trim().split(/\s+/).filter(Boolean).length;
 // Interface only: every score/verdict is computed by the backend and merely
 // displayed here. riskOf only picks the backend's field name.
 const riskOf = report => report?.riskScore ?? report?.score ?? '—';
@@ -153,7 +145,6 @@ function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('ytstudio-sidebar') === 'collapsed');
   const setView = next => {
-    if (['script','board','activity'].includes(next)) setMoreTab(next);
     if (next === 'create') setContentTab('creating');
     if (next === 'review') setContentTab('drafts');
     if (['schedule','calendar','publish'].includes(next)) setContentTab('scheduled');
@@ -162,7 +153,6 @@ function App() {
     setRawView(normalizeView(next));
   };
   const [channelLoad, setChannelLoad] = useState(null); // last backend /api/channels/load result
-  const [moreTab, setMoreTab] = useState(() => ['script','board','activity'].includes(params.get('view')) ? params.get('view') : 'script');
   const [data, setData] = useState(null);
   const [health, setHealth] = useState(null);
   const [sessionState, setSessionState] = useState('checking'); // checking | in | out | offline
@@ -175,7 +165,6 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const setError = useCallback(message => { setErrorState(message); if (message) setErrorId(id => id + 1); }, []);
   const setToast = useCallback(message => { setToastState(message); if (message) setToastId(id => id + 1); }, []);
-  const [selectedPipelineId, setSelectedPipelineId] = useState('');
   const [selectedVideoId, setSelectedVideoId] = useState('');
   const [bulkIds, setBulkIds] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -228,7 +217,7 @@ function App() {
     dataRef.current = null;
     identityRef.current = '';
     setData(null);
-    setSelectedPipelineId(''); setSelectedVideoId(''); setBulkIds([]);
+    setSelectedVideoId(''); setBulkIds([]);
     setSessionState('out');
     setAuthMode('login');
     setAuthForm(form => ({ name: form.name, email: email || form.email, password: '' }));
@@ -259,8 +248,6 @@ function App() {
       setSessionState('in');
       // Drop selections that no longer exist (demo reset / workspace switch)
       // so stale IDs never reach API paths.
-      setSelectedPipelineId(current => !identityChanged && dashboard.pipeline.some(item => item.id === current)
-        ? current : dashboard.pipeline[0]?.id || '');
       setSelectedVideoId(current => !identityChanged && dashboard.videos.some(item => item.id === current)
         ? current : dashboard.videos[0]?.id || '');
       setBulkIds(current => identityChanged ? [] : current.filter(id => dashboard.videos.some(item => item.id === id)));
@@ -444,8 +431,8 @@ function App() {
 
   const shared = {
     data, api, act, post, put, upload, setView, setToast, setError, busy, load,
-    selectedPipelineId, setSelectedPipelineId, selectedVideoId, setSelectedVideoId,
-    bulkIds, setBulkIds, moreTab, setMoreTab, contentTab, setContentTab, watchTab, setWatchTab,
+    selectedVideoId, setSelectedVideoId,
+    bulkIds, setBulkIds, contentTab, setContentTab, watchTab, setWatchTab,
     channelLoad, setChannelLoad
   };
 
@@ -502,7 +489,7 @@ function App() {
                 identityRef.current = '';
                 setAccountOpen(false); setCreateOpen(false);
                 setAuthForm(form => ({ ...form, email: data.system.user?.email || form.email, password: '' }));
-                setSelectedPipelineId(''); setSelectedVideoId(''); setBulkIds([]);
+                setSelectedVideoId(''); setBulkIds([]);
                 setData(null); setSessionState('out'); setError('');
                 setToast('Logged out. Your data is saved in the backend database.');
               }}><strong>Log out</strong><small>End this workspace session</small></button>
@@ -554,9 +541,9 @@ function App() {
         {view === 'dashboard' && <Home {...shared} />}
         {view === 'content' && <ContentPage {...shared} />}
         {view === 'sources' && <Watcher {...shared} mode="sources" />}
+        {view === 'management' && <Management {...shared} />}
         {view === 'copyright' && <CopyrightPage {...shared} />}
         {view === 'automation' && <Automation {...shared} />}
-        {view === 'analytics' && <Insights {...shared} />}
         {view === 'setup' && <Setup {...shared} />}
         {view === 'settings' && <Control {...shared} />}
         {view === 'more' && <MoreTools {...shared} />}
@@ -564,7 +551,7 @@ function App() {
 
       <nav className="bottomNav" aria-label="Main">
         {MOBILE_VIEWS.map(([id, label]) => (
-          <button key={id} className={(view === id || (id === 'more' && ['copyright','automation','analytics','setup','settings','more'].includes(view))) ? 'active' : ''}
+          <button key={id} className={(view === id || (id === 'more' && ['management','copyright','automation','setup','settings','more'].includes(view))) ? 'active' : ''}
             onClick={() => id === 'createMenu' ? (setAccountOpen(false), setCreateOpen(open => !open)) : setView(id)}>
             <span>{id === 'createMenu' ? '＋' : label === 'Dashboard' ? '▦' : label === 'Content' ? '▤' : label === 'Watch' ? '◎' : '•••'}</span>{label}
           </button>
@@ -580,34 +567,15 @@ function App() {
 }
 
 
-function FlowSteps({ current = 0, compact = false }) {
-  return (
-    <ol className={`flowSteps ${compact ? 'compact' : ''}`} aria-label="Main workflow">
-      {FLOW_STEPS.map(([number, title, detail], index) => (
-        <li key={number} className={index < current ? 'done' : index === current ? 'current' : ''}>
-          <span>{index < current ? '✓' : number}</span>
-          <div><strong>{title}</strong>{!compact && <small>{detail}</small>}</div>
-        </li>
-      ))}
-    </ol>
-  );
-}
 function StatusPill({ status }) {
   const value = String(status || 'waiting').replaceAll('_', ' ');
-  const tone = ['uploaded','scheduled','approved','ready','passed','low','done','rendered'].some(x => value.includes(x)) ? 'good'
-    : ['failed','blocked','high','needs check','error'].some(x => value.includes(x)) ? 'bad' : 'warn';
+  const tone = ['uploaded','scheduled','approved','ready','passed','low','done','rendered','downloaded'].some(x => value.includes(x)) ? 'good'
+    : ['failed','held','blocked','high','needs check','error'].some(x => value.includes(x)) ? 'bad' : 'warn';
   return <Pill tone={tone}>{value}</Pill>;
 }
 function EmptyState({ title, text, action, onAction }) {
   return <div className="emptyState"><h3>{title}</h3><p>{text}</p>
     {action && <button className="primary" onClick={onAction}>{action}</button>}</div>;
-}
-function JourneyBar({ current, setView }) {
-  const pages = [['sources','Watch Accounts'],['content','Content'],['copyright','Copyright'],['automation','Automation']];
-  return <nav className="journeyBar" aria-label="Video journey">
-    {pages.map(([id,label], index) => <button key={id} className={current === id ? 'active' : ''}
-      onClick={() => setView(id)}><span>{index + 1}</span>{label}</button>)}
-  </nav>;
 }
 // Interface presentation only: setup/next-step text is derived for display
 // from backend-provided dashboard state; no business rules are decided here.
@@ -719,102 +687,21 @@ function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
     </section>
   );
 }
-function Home({ data, post, setToast, setView, setWatchTab, setContentTab, setChannelLoad }) {
+function Home({ data, post, setToast, setView, setWatchTab, setChannelLoad }) {
   const next = nextJourney(data);
   const setup = setupState(data);
   const setupDone = setup.filter(step => step.done).length;
-  const blockers = setup.filter(step => !step.done).slice(0, 3);
-  const counts = [
-    ['Watched accounts', data.sources?.length || 0, () => { setWatchTab('accounts'); setView('sources'); }],
-    ['Found posts', data.sourcePosts?.length || 0, () => { setWatchTab('found'); setView('sources'); }],
-    ['Videos being made', data.aiJobs?.length || 0, () => setView('create')],
-    ['Waiting for review', data.videos.filter(v => v.status === 'draft').length, () => setView('review')],
-    ['Scheduled', data.bulk.scheduled || 0, () => setView('schedule')]
-  ];
+  const automation = data.settings.automationPaused ? 'Paused' : setupDone < setup.length ? 'Blocked by setup' : 'On';
   return <>
-    <section className="homeHero">
-      <div>
-        <p className="eyebrow">HOME</p>
-        <h1>Channel dashboard</h1>
-        <p className="lede">Shorts Factory watches source accounts, uses each post only as a topic, creates an original video, checks copyright and facts, then schedules it to your YouTube channel.</p>
-        <div className="nextActionCard">
-          <small>YOUR NEXT STEP</small><h2>{next.title}</h2><p>{next.detail}</p>
-          <div className="buttonRow">
-            <button className="primary big" onClick={() => setView(next.view)}>{next.cta}</button>
-          </div>
-        </div>
-      </div>
-      <article className="card setupSummary">
-        <Ring value={Math.round(setupDone / setup.length * 100)} label="setup complete" />
-        <h2>{setupDone} of {setup.length} setup steps done</h2>
-        {blockers.length ? blockers.map(step => <button key={step.key} className="missionRow" onClick={() => setView('setup')}>
-          <span className="check">!</span><span><strong>{step.title}</strong><small>{step.detail}</small></span><span>→</span>
-        </button>) : <p className="muted">Setup is complete. Automation can run after approval.</p>}
-      </article>
-    </section>
-    <section className="watchHero">
-      <div><p className="eyebrow">OTHER ACCOUNTS → YOUR ORIGINAL VIDEOS</p>
-      <h2>Watch another account</h2>
-      <p>Add TikTok, YouTube, Instagram, or Facebook accounts. When they post, the system uses the topic only and creates a new original AI video for your channel. It does not copy their content.</p></div>
-      <div className="watchActions">
-        <button className="primary big" onClick={() => { setWatchTab('accounts'); setView('sources'); }}>Watch another account</button>
-        <button className="secondary big" onClick={() => { setWatchTab('paste'); setView('sources'); }}>Paste a post link</button>
-      </div>
+    <PageHead eyebrow="DASHBOARD" title="Dashboard"
+      text={`Channel: ${data.youtubeConnection?.channelTitle || 'not connected'} · Setup: ${setupDone}/${setup.length} done · Automation: ${automation} · Scheduled: ${data.bulk.scheduled || 0}`} />
+    <section className="card">
+      <small>YOUR NEXT STEP</small><h2>{next.title}</h2><p>{next.detail}</p>
+      <button className="primary big" onClick={() => setView(next.view)}>{next.cta}</button>
     </section>
     <PasteChannelLink post={post} setToast={setToast} onLoaded={result => {
       setChannelLoad(result); setWatchTab('found'); setView('sources');
     }} />
-    <section className="card">
-      <div className="cardHead"><div><p className="eyebrow">THE FULL FLOW</p><h2>From source post to uploaded Short</h2></div>
-</div>
-      <FlowSteps current={next.step} />
-    </section>
-    <section className="automationHero">
-      <div><p className="eyebrow">AUTOMATION</p><h2>{data.settings.automationPaused ? 'Automation is paused' : setupDone < setup.length ? 'Automation is blocked by setup' : 'Automation is on'}</h2>
-      <p>Last run: {data.settings.lastAutoCheckAt ? fmtDate(data.settings.lastAutoCheckAt) : 'not run yet'} · Next source check: {data.watcher.nextCheckAt ? fmtDate(data.watcher.nextCheckAt) : 'not scheduled'} · Next upload: {data.bulk.nextUploadAt ? fmtDate(data.bulk.nextUploadAt) : 'no slot booked'}.</p>
-      <p>{data.settings.lastAutoCheckSummary || 'It will check watched accounts, create original videos, run safety checks, then schedule approved videos.'}</p></div>
-      <button className="primary big" onClick={() => setView('automation')}>Open Automation</button>
-    </section>
-    <section className="studioDashboardGrid">
-      <article className="card"><p className="eyebrow">CHANNEL ANALYTICS</p><h2>{data.youtubeConnection ? data.youtubeConnection.channelTitle : 'Connect your channel'}</h2>
-        <div className="metricGrid">
-          <div><strong>{data.youtubeConnection?.subscriberCount ?? '—'}</strong><span>Subscribers</span></div>
-          <div><strong>{data.insights.recordedViews ?? '—'}</strong><span>Recorded views</span></div>
-          <div><strong>{data.videos.filter(v=>v.status==='uploaded').length}</strong><span>Uploaded here</span></div>
-          <div><strong>{data.bulk.scheduled || 0}</strong><span>Scheduled</span></div>
-        </div>
-        <p className="muted">Local workspace data only. YouTube audience analytics and revenue are not shown until real YouTube data is connected.</p>
-        <button className="secondary" onClick={() => setView('analytics')}>Open Analytics</button></article>
-      <article className="card"><p className="eyebrow">LATEST VIDEO</p>
-        {data.videos[0] ? <><div className="latestThumb"><span>{data.videos[0].thumbnailText || 'SHORT'}</span><strong>{data.videos[0].title}</strong></div>
-          <p>{data.videos[0].status.replaceAll('_',' ')} · {fmtDate(data.videos[0].publishAt)} · Views {data.videos[0].views ?? 'not available'}</p>
-          <button className="secondary" onClick={() => { setContentTab('videos'); setView('content'); }}>Manage in Content</button></>
-        : <p className="muted">No video yet. Watch an account or paste a post link to create the first one.</p>}</article>
-      <article className="card"><p className="eyebrow">ALERTS</p><h2>Needs attention</h2>
-        <button className="missionRow" onClick={() => setView('copyright')}><span className="check">!</span><span><strong>Copyright</strong><small>{data.videos.filter(v=>['high','blocked'].includes(v.copyrightReport?.level)).length} blocked/high-risk video(s)</small></span><span>→</span></button>
-        <button className="missionRow" onClick={() => setView('sources')}><span className="check">◎</span><span><strong>Watch Accounts</strong><small>{data.sources?.filter(x=>x.lastError).length || 0} account check error(s)</small></span><span>→</span></button>
-        <button className="missionRow" onClick={() => setView('automation')}><span className="check">↻</span><span><strong>Automation</strong><small>{data.settings.lastAutoCheckSummary || 'No automation run recorded yet.'}</small></span><span>→</span></button></article>
-      <article className="card"><p className="eyebrow">LATEST ACTIVITY</p><h2>Comments & activity</h2>
-        <p className="muted">YouTube comments are not connected yet. Latest workspace activity:</p>
-        {(data.events || []).slice(0,3).map(event => <div className="activityRow" key={event.id}><Pill>{String(event.event || 'activity').replaceAll('_',' ')}</Pill><span>{event.detail}</span><small>{fmtDate(event.createdAt)}</small></div>)}
-        {!data.events?.length && <p className="muted">No activity yet.</p>}
-        <button className="ghost" onClick={() => setView('activity')}>View activity</button></article>
-    </section>
-    <section className="countGrid" aria-label="Workspace counts">
-      {counts.map(([label,count,open]) => <button key={label} className="countCard" onClick={open}>
-        <strong>{count}</strong><span>{label}</span><small>Open →</small></button>)}
-    </section>
-    <section className="grid2">
-      <article className="card"><h2>Start in one of two ways</h2>
-        <p><strong>Watch an account:</strong> best when you want new posts checked automatically.</p>
-        <p><strong>Paste one post link:</strong> best for testing one topic now.</p>
-        <button className="primary" onClick={() => setView('sources')}>Watch another account</button>
-      </article>
-      <article className="card"><h2>Safety rule</h2>
-        <p>The system must not copy another creator’s video, script, images, music, or thumbnail. It uses the topic, creates a new angle, and checks similarity before approval.</p>
-        <button className="secondary" onClick={() => setView('review')}>See review checks</button>
-      </article>
-    </section>
   </>;
 }
 function ActivityTimeline({ data }) {
@@ -830,7 +717,7 @@ function ActivityTimeline({ data }) {
   }, [data.events]);
   const matches = event => filter === 'all' || `${event.event || ''} ${event.detail || ''}`.toLowerCase().includes(filter);
   return <section className="card">
-    <PageHead eyebrow="ACTIVITY" title="What happened?" text="A plain-English history grouped by video or workspace. Use it to confirm saves, checks, approvals, and upload results." />
+    <div className="cardHead"><h2>Activity</h2></div>
     <div className="toolbar">
       {[['all','All'],['copyright','Copyright'],['upload','Uploads'],['setting','Settings'],['secret','Secrets'],['source','Sources'],['auto','Automation']].map(([id,label]) =>
         <button key={id} className={filter === id ? 'primary' : 'ghost'} onClick={() => setFilter(id)}>{label}</button>)}
@@ -851,27 +738,9 @@ function ActivityTimeline({ data }) {
   </section>;
 }
 function MoreTools(props) {
-  const tab = props.moreTab || 'script'; const setTab = props.setMoreTab;
-  const tabs = [['script','Script editor'],['board','Production board'],['media','Media tools'],['insights','Local numbers'],['activity','Activity']];
   return <>
-    <PageHead eyebrow="MORE TOOLS" title="Optional tools" text="You do not need these for the main source-to-upload flow. Use them when you want scripts, production tracking, numbers, or history." />
-    <section className="moreGrid">
-      <button onClick={() => props.setView('content')}><strong>Content</strong><span>Videos, drafts, schedule, calendar, and upload status.</span></button>
-      <button onClick={() => props.setView('automation')}><strong>Automation</strong><span>Pause/resume, run now, auto-create, auto-approve, and upload rules.</span></button>
-      <button onClick={() => props.setView('setup')}><strong>Setup</strong><span>Database, YouTube, AI, video maker, storage, and test.</span></button>
-      <button onClick={() => props.setView('settings')}><strong>Settings</strong><span>Posting, AI, copyright safety, automation, and account.</span></button>
-      <button onClick={() => props.setView('copyright')}><strong>Copyright</strong><span>Risk checks, licence records, claims, and fixes.</span></button>
-      <button onClick={() => props.setView('analytics')}><strong>Analytics</strong><span>Local queue and production numbers. No fake YouTube stats.</span></button>
-      <button onClick={() => props.setView('sources')}><strong>Watch Accounts</strong><span>Watched accounts, found posts, and paste-a-post.</span></button>
-    </section>
-    <nav className="tabs" aria-label="More tools">
-      {tabs.map(([id,label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}
-    </nav>
-    {tab === 'script' && <ScriptRoom {...props} />}
-    {tab === 'board' && <Board {...props} />}
-    {tab === 'media' && <MediaTools {...props} />}
-    {tab === 'insights' && <Insights {...props} />}
-    {tab === 'activity' && <ActivityTimeline data={props.data} />}
+    <PageHead eyebrow="MEDIA TOOLS" title="Media tools" purpose="Download, probe, thumbnail, extract audio, or convert your own video files with the backend ffmpeg tool." text="The main flow stays Watch Accounts → Management → Copyright → Schedule → Upload. These tools are only for handling media files." />
+    <MediaTools {...props} />
   </>;
 }
 
@@ -927,15 +796,6 @@ function Automation({ data, post, put, setView, setToast }) {
   const blockers = setup.filter(step => !step.done);
   const live = !data.settings.automationPaused && blockers.length === 0;
   const status = data.settings.automationPaused ? 'Paused' : blockers.length ? 'Blocked' : 'On';
-  const chain = [
-    ['Check watched accounts', data.sources?.length ? `${data.sources.filter(x=>x.enabled).length} active` : 'No accounts yet', data.watcher.nextCheckAt ? `Next ${fmtDate(data.watcher.nextCheckAt)}` : 'Add an account first', 'sources', 'Watch Accounts'],
-    ['Fetch new posts', `${data.sourcePosts?.length || 0} posts found`, 'Duplicates are skipped automatically', 'sources', 'Found posts'],
-    ['Create AI videos', form.watcherAutoCreateDraft ? 'Auto-create on' : 'Auto-create off', data.system.watcher.ai ? 'AI key ready' : 'Template only until AI key is added', 'create', 'Create'],
-    ['Copyright + fact check', 'Runs before approval', 'High risk is blocked from auto-approve/upload', 'copyright', 'Copyright'],
-    ['Approve', form.watcherAutoApprove ? 'Auto-approve on with safety limits' : 'Manual approval', 'Rendered file + facts + low copyright risk required', 'review', 'Review'],
-    ['Schedule', `${form.postsPerDay || 1} post(s)/day at ${form.dailyTime}`, `${data.bulk.scheduled || 0} scheduled`, 'schedule', 'Schedule'],
-    ['Upload', live ? 'Ready for due approved videos' : status, data.bulk.nextUploadAt ? `Next ${fmtDate(data.bulk.nextUploadAt)}` : 'No upload slot booked', 'schedule', 'Upload queue']
-  ];
   const save = async patch => {
     const next = { ...form, ...patch }; setForm(next);
     dirtyRef.current = true;
@@ -946,16 +806,16 @@ function Automation({ data, post, put, setView, setToast }) {
   };
   const edit = patch => { dirtyRef.current = true; setForm({ ...form, ...patch }); };
   return <>
-    <PageHead eyebrow="AUTOMATION" title="Automation" purpose="See and control the full automatic chain from watched accounts to upload."
-      text="Automation is only live when setup, channel connection, storage/timer, and the private test are complete. If anything is missing, this page says exactly what blocks it." />
+    <PageHead eyebrow="AUTOMATION" title="Automation" purpose="Turn automation on or off and set the posting schedule."
+      text="It runs only when Setup is complete. Blockers are listed below." />
     <section className={`automationStatus ${status.toLowerCase()}`}>
       <div><small>STATUS</small><h2>{status}</h2>
       <p>Last run: {data.settings.lastAutoCheckAt ? fmtDate(data.settings.lastAutoCheckAt) : 'not run yet'} · Next source check: {data.watcher.nextCheckAt ? fmtDate(data.watcher.nextCheckAt) : 'not scheduled'} · Next upload: {data.bulk.nextUploadAt ? fmtDate(data.bulk.nextUploadAt) : 'none booked'}</p>
       <p>{data.settings.lastAutoCheckSummary || 'Next action: check watched accounts and due approved videos.'}</p></div>
       <div className="buttonRow">
         <button className="primary big" onClick={() => save({ automationPaused: !form.automationPaused })}>
-          {form.automationPaused ? 'Resume automation' : 'Pause automation'}</button>
-        <button className="secondary big" onClick={() => post('/api/auto-check', {}, 'Automation check finished. See Activity for the result.')}>Run check now</button>
+          {form.automationPaused ? 'Resume' : 'Pause'}</button>
+        <button className="secondary big" onClick={() => post('/api/auto-check', {}, 'Automation check finished. See Activity for the result.')}>Run now</button>
       </div>
     </section>
     {blockers.length > 0 && <section className="card blockerCard"><h2>Why automation is not live yet</h2>
@@ -963,174 +823,276 @@ function Automation({ data, post, put, setView, setToast }) {
         <span><strong>{step.title}</strong><small>{step.detail}</small></span>
         <button className="secondary" onClick={() => setView('setup')}>Fix in Setup</button></div>)}
     </section>}
-    <section className="card"><h2>Automatic chain</h2>
-      <ol className="automationChain">{chain.map(([title,state,detail,view,label],index) => <li key={title}>
-        <span>{index+1}</span><div><strong>{title}</strong><small>{state} · {detail}</small></div>
-        <button className="ghost" onClick={() => setView(view)}>{label} →</button></li>)}</ol>
-    </section>
     <section className="grid2">
-      <article className="card"><h2>Simple controls</h2>
-        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherEnabled)} onChange={checked=>save({watcherEnabled:checked})} label="Check watched accounts automatically" />
-        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherAutoCreateDraft)} onChange={checked=>save({watcherAutoCreateDraft:checked})} label="Auto-create AI video jobs for new posts" />
-        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherAutoGenerate)} onChange={checked=>save({watcherAutoGenerate:checked})} label="Auto-write script/package after fetch" />
-        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherAutoApprove)} label="Auto-approve when all safety checks pass"
+      <article className="card"><h2>On / off</h2>
+        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherEnabled)} onChange={checked=>save({watcherEnabled:checked})} label="Check watched accounts" />
+        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherAutoCreateDraft)} onChange={checked=>save({watcherAutoCreateDraft:checked})} label="Auto-create AI videos" />
+        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherAutoGenerate)} onChange={checked=>save({watcherAutoGenerate:checked})} label="Auto-write script" />
+        <CustomCheckbox variant="toggle" checked={Boolean(form.watcherAutoApprove)} label="Auto-approve if checks pass"
           onChange={async checked=>{ if(checked && !(await confirmDialog('Auto-approve only works after rendered file, fact-check, and low copyright risk. Turn it on?', { confirmLabel: 'Turn on' }))) return; save({watcherAutoApprove:checked}); }} />
-        <CustomCheckbox variant="toggle" checked={Boolean(form.approvalRequired)} onChange={checked=>save({approvalRequired:checked})} label="Require my approval before upload" />
-        <p className="muted">Safety limit: auto-approve maximum copyright risk is {form.copyrightAutoApproveMaxRisk ?? 'the backend default'}/100. High/blocked risk never auto-uploads.</p>
+        <CustomCheckbox variant="toggle" checked={Boolean(form.approvalRequired)} onChange={checked=>save({approvalRequired:checked})} label="Require my approval" />
       </article>
-      <article className="card"><h2>Posting rules</h2>
+      <article className="card"><h2>Schedule</h2>
         <div className="formGrid">
           <label>Posting time<CustomTime ariaLabel="Posting time" value={form.dailyTime} onChange={value=>edit({dailyTime:value})} /></label>
           <label>Posts per day<CustomNumber ariaLabel="Posts per day" min={1} max={6} value={form.postsPerDay} onChange={value=>edit({postsPerDay:Number(value)})} /></label>
-          <label>Maximum uploads per run<CustomNumber ariaLabel="Maximum uploads per run" min={1} max={20} value={form.maxUploadsPerRun} onChange={value=>edit({maxUploadsPerRun:Number(value)})} /></label>
-          <label>Retry failed uploads<CustomSelect ariaLabel="Retry failed uploads" value={form.retryPolicy}
-            onChange={value=>edit({retryPolicy:value})}
-            options={[{value:'manual',label:'Ask me first'},{value:'safe_auto',label:'Retry only safe failures'}]} /></label>
         </div>
-        <button className="primary" onClick={() => save({})}>Save posting rules</button>
-        <p className="muted">Uncertain uploads become “needs check” and are never retried blindly, because retrying could create a duplicate.</p>
+        <button className="primary" onClick={() => save({})}>Save schedule</button>
       </article>
     </section>
-    <CustomAccordion className="card advancedDetails" title="Advanced automation details">
-      <p><strong>Cron</strong> is the automatic timer. <strong>Render worker</strong> makes the MP4. <strong>Storage</strong> keeps the finished file until upload time.</p>
-      <p>Timer secret: {data.system.env?.CRON_SECRET ? 'ready' : 'missing'} · Storage: {(data.system.storage.configured ?? data.system.storage.blobConfigured) ? 'ready' : 'not connected'} · Video maker: {data.system.watcher.renderWorker ? 'ready' : 'not connected'}.</p>
-      <div className="buttonRow">
-        <button className="secondary" onClick={() => post('/api/sources/check-all', {}, 'Watched accounts checked. See Found posts and Activity.')}>Check watched accounts now</button>
-        <button className="secondary" onClick={() => post('/api/dry-run', {}, 'Safe dry-run finished. Nothing was uploaded.')}>Safe dry-run</button>
-        <button className="primary" onClick={async () => { if(await confirmDialog('Process due approved videos now? Setup and safety gates still apply.', { confirmLabel: 'Process now' })) post('/api/auto-check', {processDue:true}, 'Due queue processed safely. See Activity.'); }}>Process due uploads now</button>
-        <button className="ghost" onClick={() => setView('setup')}>Open Setup</button>
-      </div>
-    </CustomAccordion>
     <ActivityTimeline data={data} />
   </>;
 }
 
-function ScriptRoom({ data, put, post, selectedPipelineId, setSelectedPipelineId, setView }) {
-  const item = data.pipeline.find(p => p.id === selectedPipelineId) || data.pipeline[0];
-  const [form, setForm] = useState(null);
-  useEffect(() => { if (item) setForm({ ...item, checklist: { ...item.checklist } }); }, [item?.id]);
-  if (!item || !form) return <p className="muted">No production item yet. Topics come from Watch Accounts — create a video there first.</p>;
-  const count = words(form.script); // word-count display only (interface)
-  const [scriptCheck, setScriptCheck] = useState(null);
-  const runScriptCheck = async () => {
-    const result = await post('/api/tools/script-check', {
-      hook: form.hook, script: form.script, source1: form.source1, source2: form.source2
-    }, 'Script checked by the backend.');
-    setScriptCheck(result);
+// Management is backend-run: the system downloads each watched video, saves
+// its SEO, AI recreates a new original video, checks copyright, then
+// schedules and uploads it itself. This page only displays backend state
+// and sends controls/filters; no pipeline logic lives in the frontend.
+const MANAGEMENT_STAGES = [
+  ['loaded', 'Loaded'], ['downloading', 'Downloading'], ['downloaded', 'Downloaded'],
+  ['seo_extracted', 'SEO extracted'], ['ai_recreating', 'AI recreating'],
+  ['rendering', 'Rendering'], ['copyright_check', 'Copyright check'],
+  ['scheduled', 'Scheduled'], ['uploaded', 'Uploaded'], ['held', 'Held'],
+  ['failed', 'Failed'], ['needs_check', 'Needs check']
+];
+const managementStageLabel = stage =>
+  MANAGEMENT_STAGES.find(([key]) => key === stage)?.[1] || stageLabel(String(stage || 'loaded'));
+const seoListText = (value, separator = ' ') => Array.isArray(value)
+  ? value.map(item => String(item)).filter(Boolean).join(separator)
+  : String(value || '');
+const generatedByLabel = value => {
+  if (!value) return 'Not generated yet';
+  const text = String(value);
+  if (text.toLowerCase().includes('template')) return 'Template (not AI)';
+  return text.toLowerCase() === 'ai' ? 'AI' : text;
+};
+
+function Management({ data, api, post, put, setView, setError, busy }) {
+  const [overview, setOverview] = useState(null);
+  const [pipeline, setPipeline] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [stage, setStage] = useState('');
+  const [sourceId, setSourceId] = useState('');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('oldest');
+  const [expandedId, setExpandedId] = useState('');
+  const requestRef = useRef(0);
+  const sources = data.sources || [];
+  const sourceById = useMemo(
+    () => new Map(sources.map(source => [source.id, source])), [sources]);
+
+  // Overview + pipeline are filtered/ordered by the backend only: stage,
+  // account, search, and sort all go in the query string and the returned
+  // order is displayed as-is.
+  const refresh = useCallback(async () => {
+    const request = requestRef.current + 1;
+    requestRef.current = request;
+    const query = new URLSearchParams({ sort });
+    if (stage) query.set('stage', stage);
+    if (sourceId) query.set('sourceId', sourceId);
+    if (search.trim()) query.set('q', search.trim());
+    setLoading(true);
+    const [overviewResult, pipelineResult] = await Promise.allSettled([
+      api('/api/management/overview'),
+      api(`/api/management/pipeline?${query.toString()}`)
+    ]);
+    if (requestRef.current !== request) return; // a newer refresh won
+    const failures = [];
+    if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value);
+    else failures.push(overviewResult.reason);
+    if (pipelineResult.status === 'fulfilled') setPipeline(pipelineResult.value);
+    else failures.push(pipelineResult.reason);
+    if (failures.length) {
+      setLoadError(failures[0].message);
+      setError(failures[0].message);
+    } else setLoadError('');
+    setLoading(false);
+  }, [api, stage, sourceId, search, sort, setError]);
+  useEffect(() => {
+    const timer = setTimeout(refresh, 300);
+    return () => clearTimeout(timer);
+  }, [refresh]);
+
+  // post/put reload the dashboard; refresh local Management state after.
+  const runAction = async action => {
+    try {
+      await action();
+      await refresh();
+    } catch { /* backend error already shown verbatim */ }
   };
-  const save = () => put(`/api/pipeline/${encodeURIComponent(item.id)}/production`, {
-    hook: form.hook, script: form.script, visualNotes: form.visualNotes,
-    thumbnailText: form.thumbnailText, targetSeconds: form.targetSeconds,
-    source1: form.source1, source2: form.source2, checklist: form.checklist
-  }, 'Script and production notes saved.');
-  return (
-    <>
-      <PageHead eyebrow="MORE TOOLS · SCRIPT EDITOR" title="Edit a manual script" purpose="Write or fix a script and add two reliable fact sources." text="Target: 20–30 seconds, hook in the first second, 10–12 scenes, and word-by-word captions." />
-      <section className="scriptLayout">
-        <article className="card">
-          <label>Production item
-            <CustomSelect ariaLabel="Production item" value={item.id} onChange={setSelectedPipelineId}
-              options={data.pipeline.map(p => ({ value: p.id, label: `${p.dayNumber}. ${p.title}` }))} />
-          </label>
-          <label>Hook<textarea value={form.hook} onChange={e => setForm({ ...form, hook: e.target.value })} /></label>
-          <label>Script ({count} words)
-            <textarea className="scriptBox" value={form.script} onChange={e => setForm({ ...form, script: e.target.value })}
-              placeholder="50-80 words. Hook, mechanism, payoff. No unsupported superlatives." />
-          </label>
-          <div className="formGrid">
-            <label>Source 1<input value={form.source1} onChange={e => setForm({ ...form, source1: e.target.value })} placeholder="NASA, Britannica, Smithsonian…" /></label>
-            <label>Source 2<input value={form.source2} onChange={e => setForm({ ...form, source2: e.target.value })} placeholder="Second independent source" /></label>
-            <label>Thumbnail / cover text<input value={form.thumbnailText} onChange={e => setForm({ ...form, thumbnailText: e.target.value })} maxLength="32" /></label>
-            <div className="field">Target seconds
-              <span className="rangeWithNumber">
-                <CustomRange ariaLabel="Target seconds" min={20} max={30} unit="s" value={form.targetSeconds}
-                  onChange={value => setForm({ ...form, targetSeconds: value })} />
-                <CustomNumber ariaLabel="Target seconds value" min={20} max={30} value={form.targetSeconds}
-                  onChange={value => setForm({ ...form, targetSeconds: Number(value) })} />
+
+  const counts = overview?.counts || pipeline?.counts || {};
+  const items = pipeline?.items || [];
+  const paused = Boolean(overview?.paused);
+  const blockers = overview?.blockers || [];
+  const activeBySource = new Map(
+    (overview?.activeAccounts || []).map(account => [account.sourceId, account]));
+  const filtersActive = Boolean(stage || sourceId || search.trim());
+  const clearFilters = () => { setStage(''); setSourceId(''); setSearch(''); };
+
+  return <>
+    <PageHead eyebrow="MANAGEMENT" title="Management"
+      purpose="Pipeline stages. Fix only held or failed videos."
+      text="The system downloads each watched video, saves its SEO, AI recreates a new original video, checks copyright, then schedules and uploads it itself. The downloaded source is reference only and is never posted as-is; the copyright checker reduces risk, it is not clearance." />
+    <section className={`automationStatus ${paused ? 'paused' : blockers.length ? 'blocked' : ''}`}>
+      <div><small>MANAGEMENT STATUS</small>
+        <h2>{loading && !overview ? 'Loading…' : paused ? 'Paused' : 'Running'}</h2>
+        <p>{overview
+          ? `${overview.total ?? 0} video(s) in the pipeline · ${(overview.activeAccounts || []).filter(account => account.managementEnabled).length} account(s) with Management on.`
+          : 'Loading pipeline state from the backend…'}</p>
+        {paused && <p>Management is paused. Resume it to keep downloading, recreating, checking, scheduling, and uploading.</p>}
+      </div>
+      <div className="buttonRow">
+        <button className="primary big" disabled={busy}
+          onClick={() => runAction(() => post('/api/management/run-now', {}, 'Management run finished. See the pipeline below.'))}>Run now</button>
+        <button className="secondary big" disabled={busy || paused}
+          onClick={() => runAction(() => post('/api/management/pause', {}, 'Management paused.'))}>Pause</button>
+        <button className="secondary big" disabled={busy || !paused}
+          onClick={() => runAction(() => post('/api/management/resume', {}, 'Management resumed.'))}>Resume</button>
+      </div>
+    </section>
+    {loadError && <div className="alert bad" role="alert">{loadError}
+      <button className="ghost" disabled={loading} onClick={refresh}>Try again</button></div>}
+    {blockers.length > 0 && <section className="card blockerCard"><h2>What is blocking Management?</h2>
+      {blockers.map((blocker, index) => <div key={index} className="missionRow">
+        <span className="check">!</span><span>{typeof blocker === 'string' ? blocker
+          : blocker.message || blocker.detail || blocker.label || String(blocker)}</span></div>)}
+    </section>}
+    <section className="managementStageGrid" aria-label="Pipeline stages">
+      {MANAGEMENT_STAGES.map(([key, label]) => (
+        <button key={key} type="button" aria-pressed={stage === key}
+          className={`countCard managementStageCard ${stage === key ? 'active' : ''}`}
+          onClick={() => setStage(current => current === key ? '' : key)}>
+          <strong>{counts[key] ?? '—'}</strong><span>{label}</span>
+          <small>{stage === key ? 'Showing · tap to clear' : 'Tap to filter'}</small>
+        </button>
+      ))}
+    </section>
+    <section className="card">
+      <div className="cardHead"><h2>Accounts in Management</h2><Pill>{sources.length} watched</Pill></div>
+      <p className="muted">Turn Management on per account. Oldest first.</p>
+      {!sources.length && <EmptyState title="No watched accounts yet"
+        text="Add an account in Watch Accounts first, then turn Management on for it here."
+        action="Open Watch Accounts" onAction={() => setView('sources')} />}
+      <div className="sourceGrid">
+        {sources.map(source => {
+          const account = activeBySource.get(source.id);
+          const managementEnabled = Boolean(account?.managementEnabled
+            ?? source.managementEnabled ?? source.management?.enabled);
+          const fullAuto = Boolean(account?.fullAuto ?? source.fullAuto ?? source.fullAutoEnabled);
+          return <article className="sourceCard" key={source.id}>
+            <div className="cardHead"><strong>{source.name || source.handle || source.accountId || 'Watched account'}</strong>
+              <Pill tone={managementEnabled ? 'good' : 'warn'}>{source.platform} · {managementEnabled ? 'Management on' : 'Management off'}</Pill></div>
+            <small>{source.handle ? `@${source.handle} · ` : ''}Full Auto: {fullAuto ? 'on' : 'off'}
+              {account?.total != null ? ` · ${account.total} video(s) in Management` : ''}</small>
+            <CustomCheckbox variant="toggle" checked={managementEnabled} disabled={busy}
+              label="Management for this account"
+              onChange={checked => runAction(() => put(
+                `/api/sources/${encodeURIComponent(source.id)}/management`,
+                { enabled: checked },
+                checked ? 'Management on for this account.' : 'Management off for this account.'))} />
+          </article>;
+        })}
+      </div>
+    </section>
+    <section className="card">
+      <div className="cardHead"><h2>Pipeline</h2>
+        <Pill>Showing {items.length} of {pipeline?.total ?? items.length} video(s)</Pill></div>
+      <div className="toolbar managementToolbar">
+        <input placeholder="Search pipeline…" value={search} aria-label="Search pipeline"
+          onChange={event => setSearch(event.target.value)} />
+        <CustomSelect ariaLabel="Filter by stage" value={stage} onChange={setStage}
+          options={[{ value: '', label: 'All stages' },
+            ...MANAGEMENT_STAGES.map(([key, label]) => ({ value: key, label }))]} />
+        <CustomSelect ariaLabel="Filter by account" value={sourceId} onChange={setSourceId}
+          options={[{ value: '', label: 'All accounts' },
+            ...sources.map(source => ({
+              value: source.id,
+              label: `${source.platform} · ${source.name || source.handle || source.accountId || 'account'}`
+            }))]} />
+        <CustomSelect ariaLabel="Sort pipeline" value={sort} onChange={setSort}
+          options={[{ value: 'oldest', label: 'Oldest first' }, { value: 'newest', label: 'Newest first' }]} />
+        {filtersActive && <button className="ghost" onClick={clearFilters}>Clear filters</button>}
+      </div>
+      {loading && !pipeline && <p className="muted" role="status">Loading pipeline from the backend…</p>}
+      {!loading && !items.length && (filtersActive
+        ? <EmptyState title="No videos match these filters"
+            text="Try another stage, account, or search."
+            action="Clear filters" onAction={clearFilters} />
+        : <EmptyState title="No videos in Management yet"
+            text="Watch an account and turn Management on for it above. Its videos will appear here as the system downloads, recreates, checks, schedules, and uploads them."
+            action="Open Watch Accounts" onAction={() => setView('sources')} />)}
+      <div className="managementList">
+        {items.map(item => {
+          const expanded = expandedId === item.id;
+          const source = sourceById.get(item.sourceId);
+          const title = item.sourceSeo?.title || item.generatedSeo?.title || 'Untitled';
+          return <article className="managementItem" key={item.id}>
+            <div className="managementItemHead">
+              <strong>{title}</strong>
+              <span className="managementPills">
+                <Pill>{item.platform || source?.platform || 'source'}</Pill>
+                <StatusPill status={managementStageLabel(item.stage)} />
               </span>
             </div>
-          </div>
-          <label>Visual notes<textarea value={form.visualNotes} onChange={e => setForm({ ...form, visualNotes: e.target.value })} /></label>
-          <div className="buttonRow">
-            <button className="primary" onClick={save}>Save script</button>
-            <button className="secondary" onClick={runScriptCheck}>Check script (backend)</button>
-            <button className="secondary" onClick={async () => { try { await save(); setView('board'); } catch { /* toast shown */ } }}>Save and open production board</button>
-            <button className="ghost" onClick={() => post(`/api/pipeline/${encodeURIComponent(item.id)}/to-draft`, {}, 'Draft created in Content → Drafts.')}>Create publish draft</button>
-          </div>
-        </article>
-        <aside className="card sticky">
-          <div className="metricGrid">
-            <div><strong>{count}</strong><small>words (display)</small></div>
-            <div><strong>{scriptCheck ? `${scriptCheck.durationSeconds}s` : '—'}</strong><small>backend duration</small></div>
-            <div><strong>{scriptCheck?.sceneEstimate ?? '—'}</strong><small>backend scenes</small></div>
-            <div><strong>{item.scores.overall}</strong><small>topic score</small></div>
-          </div>
-          {scriptCheck ? <>
-            <p><strong>{scriptCheck.ready ? 'Ready (backend verdict)' : 'Not ready yet (backend verdict)'}</strong> · {scriptCheck.wordCount} words</p>
-            {(scriptCheck.checks || []).map((check, index) => (
-              <div key={check.id || index} className="missionRow">
-                <span className={checkPassed(check) ? 'check done' : 'check'}>{checkPassed(check) ? '✓' : ''}</span>
-                <span>{checkLabel(check)}{!checkPassed(check) && check.fix ? <small> Fix: {check.fix}</small> : null}</span>
+            <div className="managementMeta">
+              {source && <span>{source.name || source.handle || source.accountId}</span>}
+              {item.reason && <span className="warnText">{item.reason}</span>}
+              <span>Retries: {item.retryCount ?? 0}</span>
+              {item.nextRetryAt && <span>Next retry: {fmtDate(item.nextRetryAt)}</span>}
+              {item.scheduledAt && <span>Scheduled: {fmtDate(item.scheduledAt)}</span>}
+              {item.youtubeUrl && <a href={item.youtubeUrl} target="_blank" rel="noreferrer">Open on YouTube</a>}
+            </div>
+            <div className="buttonRow">
+              <button className="ghost" aria-expanded={expanded}
+                onClick={() => setExpandedId(expanded ? '' : item.id)}>
+                {expanded ? 'Hide details' : 'Source SEO vs Generated SEO'}</button>
+              {['failed', 'held'].includes(item.stage) && <button className="secondary" disabled={busy}
+                onClick={() => runAction(() => post(
+                  `/api/management/items/${encodeURIComponent(item.id)}/retry`, {},
+                  'Retry queued. See the pipeline for the result.'))}>Retry</button>}
+            </div>
+            {expanded && <div className="managementDetail">
+              <div className="managementSeoGrid">
+                <div className="managementSeoBox">
+                  <h3>Source SEO</h3>
+                  <p><strong>Title:</strong> {item.sourceSeo?.title || '—'}</p>
+                  <p><strong>Description:</strong> {item.sourceSeo?.description || '—'}</p>
+                  <p><strong>Hashtags:</strong> {seoListText(item.sourceSeo?.hashtags) || '—'}</p>
+                  <p><strong>Views:</strong> {item.sourceSeo?.views != null
+                    ? Number(item.sourceSeo.views).toLocaleString('en-GB') : '—'}</p>
+                </div>
+                <div className="managementSeoBox">
+                  <h3>Generated SEO</h3>
+                  <p><strong>Title:</strong> {item.generatedSeo?.title || '—'}</p>
+                  <p><strong>Description:</strong> {item.generatedSeo?.description || '—'}</p>
+                  <p><strong>Tags:</strong> {seoListText(item.generatedSeo?.tags, ', ') || '—'}</p>
+                  <p><strong>Generated by:</strong> {generatedByLabel(item.generatedSeo?.generatedBy)}</p>
+                </div>
               </div>
-            ))}
-          </> : <p className="muted">Run “Check script (backend)” for the duration, scene estimate, and spec verdicts. The frontend does not compute them.</p>}
-          <p className="muted">Sources entered: <strong>{[form.source1, form.source2].filter(Boolean).length} of 2</strong> (the backend verifies fact-check status). Replace anything unverified instead of guessing.</p>
-        </aside>
-      </section>
-    </>
-  );
-}
-
-function Board({ data, put, post, setSelectedPipelineId, setView }) {
-  const move = async (item, stage) => {
-    if (!STAGES.includes(stage)) return;
-    await put(`/api/pipeline/${encodeURIComponent(item.id)}`, { stage }, `Moved to ${stageLabel(stage)}.`);
-  };
-  return (
-    <>
-      <PageHead eyebrow="MORE TOOLS · PRODUCTION BOARD" title="Track manual production" purpose="See where each production item is stuck and what is missing." text="Drag a card or use the arrows. Checklist progress shows the blocker." />
-      <section className="kanban">
-        {STAGES.map(stage => (
-          <div key={stage} className="kanbanCol"
-            onDragOver={e => e.preventDefault()}
-            onDrop={e => {
-              const item = data.pipeline.find(p => p.id === e.dataTransfer.getData('text/plain'));
-              if (item) move(item, stage);
-            }}>
-            <h3>{stageLabel(stage)} <span>{data.pipeline.filter(p => p.stage === stage).length}</span></h3>
-            {data.pipeline.filter(p => p.stage === stage).map(item => {
-              const index = STAGES.indexOf(stage);
-              const blockers = Object.entries(item.checklist || {}).filter(([, done]) => !done).map(([key]) => key);
-              return (
-                <article key={item.id} className="boardCard" draggable
-                  onDragStart={e => e.dataTransfer.setData('text/plain', item.id)}>
-                  <div className="cardHead"><Pill>{item.category}</Pill><strong>{item.scores.overall}</strong></div>
-                  <h4>{item.title}</h4>
-                  <div className="barTrack"><i style={{ width: `${item.checklistProgress?.percent || 0}%` }} /></div>
-                  <small>{item.checklistProgress?.done || 0}/{item.checklistProgress?.total || 0} ready · {String(item.factCheckStatus || 'not started').replaceAll('_', ' ')}</small>
-                  {blockers.length > 0 && <small className="blockerText">Missing: {blockers.join(', ')}</small>}
-                  <div className="checklist">
-                    {Object.entries(item.checklist || {}).map(([key, done]) => (
-                      <CustomCheckbox key={key} checked={Boolean(done)} label={key}
-                        onChange={checked => put(`/api/pipeline/${encodeURIComponent(item.id)}/production`, {
-                          checklist: { ...item.checklist, [key]: checked }
-                        }, 'Checklist updated.')} />
-                    ))}
-                  </div>
-                  <div className="buttonRow">
-                    <button className="ghost" disabled={index === 0} onClick={() => move(item, STAGES[index - 1])}>←</button>
-                    <button className="ghost" onClick={() => { setSelectedPipelineId(item.id); setView('script'); }}>Script</button>
-                    <button className="ghost" disabled={index === STAGES.length - 1} onClick={() => move(item, STAGES[index + 1])}>→</button>
-                  </div>
-                  {!item.videoId && <button className="secondary full" onClick={() => post(`/api/pipeline/${encodeURIComponent(item.id)}/to-draft`, {}, 'Draft created.')}>Create draft</button>}
-                </article>
-              );
-            })}
-          </div>
-        ))}
-      </section>
-    </>
-  );
+              <div className="managementMeta">
+                <span>Download: {String(item.download?.status || 'not started').replaceAll('_', ' ')}</span>
+                {item.download?.url && <a href={item.download.url} target="_blank" rel="noreferrer">Open download</a>}
+                <span>Scheduled: {item.scheduledAt ? fmtDate(item.scheduledAt) : 'not scheduled yet'}</span>
+                {item.youtubeUrl
+                  ? <a href={item.youtubeUrl} target="_blank" rel="noreferrer">YouTube link</a>
+                  : <span>Not uploaded yet</span>}
+              </div>
+              {(item.history || []).length > 0 && <div className="managementHistory">
+                <h3>Stage history</h3>
+                {item.history.map((entry, index) => <div key={index} className="activityRow">
+                  <StatusPill status={managementStageLabel(entry.stage)} />
+                  <span>{entry.detail}</span>
+                  {entry.at && <small>{fmtDate(entry.at)}</small>}
+                </div>)}
+              </div>}
+            </div>}
+          </article>;
+        })}
+      </div>
+    </section>
+  </>;
 }
 
 function PageHead({ eyebrow, title, text, purpose }) {
@@ -1267,9 +1229,9 @@ function ContentPage(props) {
   ];
   const filter = { videos:'all', shorts:'all', drafts:'draft', scheduled:'scheduled', uploaded:'uploaded', problem:'problem' }[tab] || 'all';
   return <>
-    <PageHead eyebrow="CONTENT" title="Channel content"
-      purpose="Manage every video like a creator studio: drafts, Shorts, scheduled, uploaded, failed, and AI videos still being created."
-      text="Select videos for bulk actions, or open one video to edit details, copyright, fact-check, schedule, and activity." />
+    <PageHead eyebrow="CONTENT" title="Content"
+      purpose="Your videos: drafts, scheduled, uploaded, and creating."
+      text="Open a video to edit, check, or schedule it. Bulk import and calendar are under Scheduled." />
     <nav className="tabs studioTabs" aria-label="Content">
       {tabs.map(([id,label]) => <button key={id} className={tab === id ? 'active' : ''}
         onClick={() => props.setContentTab(id)}>{label}
@@ -1349,9 +1311,9 @@ function CopyrightPage(props) {
   };
   const setAdhocField = (key, value) => setAdhoc(current => ({ ...current, [key]: value }));
   return <>
-    <PageHead eyebrow="COPYRIGHT" title="Copyright testing"
-      purpose="Test a video, an AI job, or any draft against the backend copyright checker and see the exact fixes."
-      text="Watch Accounts use the topic only and create an original video. This checker reduces risk; it is not clearance and cannot guarantee no claim, Content ID match, or strike." />
+    <PageHead eyebrow="COPYRIGHT" title="Copyright test"
+      purpose="Test a video or draft and see the exact fixes."
+      text="Topic only, original video. This checker reduces risk; it is not clearance." />
     <section className="stageSummary">
       {[['low','Low risk',counts.low],['review','Needs review',counts.review],['blocked','Blocked',counts.blocked],['claims','Claims after upload',counts.claims]]
         .map(([id,label,count]) => <button key={id} className={filter===id?'active':''} onClick={() => setFilter(id)}>
@@ -1408,16 +1370,6 @@ function CopyrightPage(props) {
           : `/api/ai-jobs/${encodeURIComponent(selected.item.id)}/copyright-assets`,
           { copyrightAssets:assets }, 'Licence record saved. Run the test again to refresh the report.')}
         onSaveClaim={claim => put(`/api/videos/${encodeURIComponent(selected.item.id)}/youtube-claim`, claim, 'YouTube claim status saved.')} />
-      {(history || []).length > 0 && <CustomAccordion title={`Test history from backend (${history.length})`}>
-        {[...history].reverse().map((entry, index) => (
-          <div className="activityRow" key={index}>
-            <Pill tone={entry.level === 'low' ? 'good' : entry.level === 'medium' ? 'warn' : 'bad'}>
-              {entry.level} {riskOf(entry)}/100</Pill>
-            <span>{entry.checkerVersion || 'backend checker'} · {entry.findings?.length || 0} findings</span>
-            <small>{fmtDate(entry.checkedAt)}</small>
-          </div>
-        ))}
-      </CustomAccordion>}
       {['high','blocked'].includes(selected.report?.level) && <div className="gateBox">
         <strong>Manual override</strong>
         <p>High/blocked risk cannot auto-approve or auto-upload. Override only after reviewing every finding; the acknowledgement is recorded by the backend.</p>
@@ -1506,7 +1458,6 @@ function Publish(props) {
   const [importValidation, setImportValidation] = useState(null);
   const [importResults, setImportResults] = useState([]);
   const [metadataCheck, setMetadataCheck] = useState(null);
-  const [variations, setVariations] = useState(null);
   const [fileRows, setFileRows] = useState([]);
   const [rules, setRules] = useState({
     startDate: data.settings.scheduleStartDate || '', dailyTime: data.settings.dailyTime,
@@ -1594,16 +1545,11 @@ function Publish(props) {
       : new Date(b.publishAt || b.createdAt || 0) - new Date(a.publishAt || a.createdAt || 0));
   return (
     <>
-      {mode === 'review'
-        ? <PageHead eyebrow="CONTENT" title="Channel content" purpose="Preview the video, edit title/script details, fix copyright or fact issues, then approve or reject."
-            text="Approve only the exact video you checked. High copyright risk and missing facts stay blocked until fixed or manually reviewed." />
-        : <PageHead eyebrow="CONTENT" title="Scheduled content" purpose="See ready, scheduled, uploaded, failed, and needs-check videos in one place."
-            text="Flow: ready → scheduled → uploading → uploaded. Failed items show a safe retry. Uncertain uploads become “needs check” and are never retried blindly." />}
       <section className="publishLayout">
         <div>
           <article className="card">
             <div className="cardHead">
-              <h2>{mode === 'review' ? 'Channel content' : 'Scheduled and uploaded content'} ({data.videos.length})</h2>
+              <h2>Videos ({data.videos.length})</h2>
               <div className="buttonRow">
                 <button className="ghost" onClick={() => setBulkIds(visibleVideos.map(v => v.id))}>Select shown</button>
                 <button className="ghost" onClick={() => setBulkIds([])}>Select none</button>
@@ -1768,23 +1714,10 @@ function Publish(props) {
         </div>
 
         <aside>
-          <div className="phone">
-            <div className="phoneNotch" />
-            <div className="phoneArt">
-              <span>{form.thumbnailText || 'YOUR HOOK HERE'}</span>
-              <strong>{form.title}</strong>
-            </div>
-            <div className="phoneMeta">
-              <strong>{data.youtubeConnection?.channelTitle || data.settings.channelName}</strong>
-              <small>{data.youtubeConnection?.channelHandle || data.settings.channelHandle}</small>
-              <p>{form.description}</p>
-              <small>{video.status.replaceAll('_',' ')} · {form.privacy} · {fmtDate(video.publishAt)}</small>
-            </div>
-          </div>
           <article className="card">
             <div className="cardHead"><h2>{'Video details'}</h2><Ring value={video.quality.score} label="quality" /></div>
             <nav className="videoDetailTabs" aria-label="Video editor">
-              {[['details','Details'],['copyright','Copyright'],['facts','Fact check'],['schedule','Schedule'],['activity','Analytics / Activity']]
+              {[['details','Details'],['copyright','Copyright'],['facts','Fact check'],['schedule','Schedule'],['activity','Activity']]
                 .map(([id,label]) => <button key={id} className={detailTab===id?'active':''} onClick={() => setDetailTab(id)}>{label}</button>)}
             </nav>
             {detailTab === 'details' && <>
@@ -1822,12 +1755,6 @@ function Publish(props) {
                 }, 'Metadata scored by the backend.');
                 setMetadataCheck(result);
               }}>Check metadata (backend)</button>
-              <button className="ghost" onClick={async () => {
-                const result = await post('/api/tools/variations', {
-                  title: form.title, topic: video.category || form.title
-                }, 'Title variations generated by the backend.');
-                setVariations(result);
-              }}>Title variations (backend)</button>
             </div>
             {metadataCheck && <div className="gateBox">
               <strong>Backend metadata score: {metadataCheck.score}/100 ({metadataCheck.level})</strong>
@@ -1835,15 +1762,6 @@ function Publish(props) {
                 <div key={check.id || index} className="missionRow">
                   <span className={checkPassed(check) ? 'check done' : 'check'}>{checkPassed(check) ? '✓' : ''}</span>
                   <span>{checkLabel(check)}{!checkPassed(check) && check.fix ? <small> Fix: {check.fix}</small> : null}</span>
-                </div>
-              ))}
-            </div>}
-            {variations && <div className="gateBox">
-              <strong>{variations.label || 'Title variations'} (backend)</strong>
-              {(variations.variations || []).map((variation, index) => (
-                <div key={index} className="buttonRow">
-                  <span>{typeof variation === 'string' ? variation : variation.title}</span>
-                  <button className="ghost" onClick={() => setForm({ ...form, title: typeof variation === 'string' ? variation : variation.title })}>Use</button>
                 </div>
               ))}
             </div>}
@@ -1885,14 +1803,14 @@ function Publish(props) {
                 <button className="secondary" onClick={() => post(`/api/videos/${encodeURIComponent(video.id)}/schedule`, {}, 'Moved to the next available daily slot, privately.')}>Schedule next slot</button>}
             </section>}
             {detailTab === 'activity' && <section className="detailSection">
-              <h3>Analytics / Activity</h3>
+              <h3>Activity</h3>
               <div className="metricGrid">
                 <div><strong>{video.views ?? '—'}</strong><span>Views</span></div>
                 <div><strong>{video.quality.score}</strong><span>Metadata quality</span></div>
                 <div><strong>{riskOf(video.copyrightReport)}</strong><span>Copyright risk</span></div>
                 <div><strong>{video.status}</strong><span>Status</span></div>
               </div>
-              <p className="muted">YouTube audience analytics are not connected yet; no fake views or revenue are shown.</p>
+              <p className="muted">Local workspace numbers only; no fake views or revenue are shown.</p>
               {(data.events || []).filter(event => event.videoId === video.id).slice(0,8)
                 .map(event => <div className="activityRow" key={event.id}><Pill>{String(event.event || 'activity').replaceAll('_',' ')}</Pill><span>{event.detail}</span><small>{fmtDate(event.createdAt)}</small></div>)}
               {!(data.events || []).some(event => event.videoId === video.id) &&
@@ -2137,42 +2055,26 @@ function Watcher(props) {
     : job.package ? 'Send to video maker' : 'Write script';
   return (
     <>
-      <JourneyBar current={mode === 'creating' ? 'content' : 'sources'} setView={setView} />
       {mode === 'sources' ? <>
-        <PageHead eyebrow="WATCH ACCOUNTS" title="Watch another account"
-          purpose="Add TikTok, YouTube, Instagram, or Facebook accounts. New posts become original AI videos."
-          text="We use the topic only and create a new original video. We do not copy the other creator’s video, script, images, music, or thumbnail." />
+        <PageHead eyebrow="WATCH ACCOUNTS" title="Watch Accounts"
+          purpose="Add an account, then pick from its loaded videos."
+          text="Topic only, original video: we never copy the other creator’s content." />
         <PasteChannelLink post={post} setToast={setToast} onLoaded={onChannelLoaded} />
-        <section className="watchFirstActions">
-          <button className="primary big" onClick={() => setTab('accounts')}>Add account</button>
-          <button className="secondary big" onClick={() => setTab('paste')}>Paste a post link</button>
-          <button className="ghost big" onClick={() => setTab('found')}>Channel videos ({posts.length})</button>
-          <button className="ghost big" onClick={() => setView('content')}>AI videos ({jobs.length})</button>
-        </section>
         <nav className="tabs" aria-label="Watch Accounts">
           {[['accounts','Watched accounts'],['found','Channel videos'],['paste','Paste post link'],['videos','AI videos']].map(([id,label]) =>
             <button key={id} className={tab === id ? 'active' : ''} onClick={() => id === 'videos' ? (props.setContentTab('creating'), setView('content')) : setTab(id)}>{label}</button>)}
         </nav>
-        {!sources.length && !posts.length && <section className="card exampleFlow">
-          <h2>Example</h2><p><strong>Topic only, original video:</strong> the watched post is inspiration for the topic; your script, visuals, voice, music, and thumbnail are created new and original.</p><p>Watch a history account → it posts “Why is the sky blue?” → AI writes a new script with new visuals and voice → copyright/fact check → you review → schedule.</p>
-          <div className="platformGrid">{platformCards.map(([id,label,example,limit]) =>
-            <button key={id} onClick={() => { set('platform', id); setTab('accounts'); }}><strong>{label}</strong><span>{example}</span><small>{limit}</small></button>)}</div>
-        </section>}
       </> : <>
         <PageHead eyebrow="CONTENT · CREATING" title="AI is making your videos"
           purpose="See each video’s stage, script, safety status, blocker, and one next action."
           text="Flow: waiting → analyzing topic → writing script → scenes/visuals → voice/captions → making MP4 → ready to review or blocked with a fix." />
-        <section className="stageSummary">
-          {['Waiting','Writing script','Making video','Ready to review','Blocked'].map(stage =>
-            <div key={stage}><strong>{jobs.filter(job => simpleStage(job) === stage).length}</strong><span>{stage}</span></div>)}
-        </section>
         {!jobs.length && <EmptyState title="No AI videos yet" text="Watch an account or paste one post link. The first AI job will appear here with its stage and next action."
           action="Watch another account" onAction={() => setView('sources')} />}
       </>}
       {mode === 'sources' && tab !== 'found' && <section className="grid2">
         {tab === 'accounts' && <article className="card">
           <h2>{editingId ? 'Edit watched account' : 'Add account to watch'}</h2>
-          <p className="muted">Step 1: choose platform. Step 2: enter handle, profile link, or ID. Step 3: save and run the first check. Official access only; no scraping or bypass.</p>
+          <p className="muted">Choose a platform, add handle/link/ID, save.</p>
           <div className="platformGrid compactPlatforms">{platformCards.map(([id,label,example,limit]) =>
             <button type="button" key={id} className={form.platform === id ? 'selected' : ''} onClick={() => set('platform', id)}>
               <strong>{label}</strong><span>{example}</span><small>{limit}</small></button>)}</div>
@@ -2199,8 +2101,8 @@ function Watcher(props) {
             </div></CustomAccordion>
             <p className="muted">{platformHelp[form.platform]}</p>
             <CustomCheckbox variant="toggle" checked={form.enabled} onChange={checked => set('enabled', checked)} label="Enabled" />
-            <CustomCheckbox variant="toggle" checked={form.autoCreateDraft} onChange={checked => set('autoCreateDraft', checked)} label="Automatically create an AI video job for new posts" />
-            <CustomCheckbox variant="toggle" checked={form.autoApprove} onChange={checked => set('autoApprove', checked)} label="Auto-approve only after video, fact-check, and low copyright risk" />
+            <CustomCheckbox variant="toggle" checked={form.autoCreateDraft} onChange={checked => set('autoCreateDraft', checked)} label="Auto-create AI videos" />
+            <CustomCheckbox variant="toggle" checked={form.autoApprove} onChange={checked => set('autoApprove', checked)} label="Auto-approve if checks pass" />
             <div className="buttonRow">
               <button className="primary">{editingId ? 'Save account' : 'Save + run first check'}</button>
               {editingId && <button type="button" className="ghost" onClick={() => { setEditingId(''); setForm(emptySource); }}>Cancel edit</button>}
@@ -2269,7 +2171,7 @@ function Watcher(props) {
         {mode === 'sources' && tab === 'found' && <article className="card spanAll">
           <div className="cardHead"><h2>Loaded channel videos</h2>
             <Pill>Showing {(channelPosts ?? posts).length} of {channelTotal ?? (channelPosts ?? posts).length} videos</Pill></div>
-          <p className="muted">All videos the backend loaded from watched channels/accounts. Topic only: creating from one makes a new original AI video; the copyright checker reduces risk, it is not clearance.</p>
+          <p className="muted">Topic only: each video becomes a new original AI video.</p>
           {channelNote && <div className="loginDemoNotice" role="note">{channelNote}</div>}
           <div className="toolbar channelToolbar">
             <input placeholder="Search loaded videos…" value={channelSearch} aria-label="Search loaded videos"
@@ -2542,43 +2444,6 @@ function Calendar({ data, post, setSelectedVideoId, setView, setToast }) {
   );
 }
 
-function Insights({ data }) {
-  const maxStage = Math.max(1, ...Object.values(data.insights.byStage));
-  const maxStatus = Math.max(1, ...Object.values(data.insights.byStatus));
-  return (
-    <>
-      <PageHead eyebrow="ANALYTICS" title="Channel analytics" purpose="See local queue and production counts. These are not YouTube audience analytics." text={data.insights.note} />
-      <section className="bento">
-        <article className="card center"><Ring value={data.insights.coverage.percent} label="schedule coverage" />
-          <p>{data.insights.coverage.covered}/{data.insights.coverage.total} upcoming slots filled</p></article>
-        <article className="card center"><Ring value={data.insights.averageMetadataQuality} label="metadata quality" />
-          <p>Average across {data.videos.length} queued video(s)</p></article>
-        <article className="card center"><Ring value={data.insights.averageIdeaScore} label="topic score" />
-          <p>Average across {data.pipeline.length} production item(s)</p></article>
-        <article className="card">
-          <h2>YouTube analytics</h2>
-          <p className="muted">Not connected. No fake views, revenue, or audience claims are shown.</p>
-          <p>Recorded views in local data: <strong>{data.insights.recordedViews ?? 'none yet'}</strong></p>
-          <p>Channel: <strong>{data.youtubeConnection?.channelTitle || 'not connected'}</strong></p>
-          {data.youtubeConnection && <p>{data.youtubeConnection.subscriberCount} subscribers · {data.youtubeConnection.videoCount} videos (from YouTube profile)</p>}
-        </article>
-        <article className="card span2">
-          <h2>Production funnel</h2>
-          {Object.entries(data.insights.byStage).map(([stage, count]) => (
-            <Bar key={stage} label={stageLabel(stage)} value={count} max={maxStage} />
-          ))}
-        </article>
-        <article className="card span2">
-          <h2>Queue status mix</h2>
-          {Object.entries(data.insights.byStatus).map(([status, count]) => (
-            <Bar key={status} label={status.replaceAll('_', ' ')} value={count} max={maxStatus} tone="lime" />
-          ))}
-        </article>
-      </section>
-    </>
-  );
-}
-
 function SecretRow({ secret, post, put, act, setToast }) {
   const [value, setValue] = useState('');
   const labels = {
@@ -2698,8 +2563,8 @@ function Setup(props) {
 
   return (
     <>
-      <PageHead eyebrow="SETUP" title="Set up step by step" purpose="Connect the database, YouTube, AI, video maker, storage/timer, and private test in the right order."
-        text="Do one step, check the green tick, then continue. Secret keys are hidden after saving and are never shown again." />
+      <PageHead eyebrow="SETUP" title="Setup" purpose="Connect your channel, storage, and keys."
+        text="Keys are hidden after saving and never shown again." />
       <section className="card setupHero">
         <Ring value={progress} label="setup complete" />
         <div>
@@ -2738,7 +2603,7 @@ function Setup(props) {
       </section>
       <section className="grid2">
         <article className="card">
-          <h2>YouTube connection help</h2>
+          <h2>Connect YouTube</h2>
           <ol className="stepsList">
             <li>Open <a href="https://console.cloud.google.com" target="_blank" rel="noreferrer">Google Cloud Console</a> and create or pick a project.</li>
             <li>Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noreferrer">YouTube Data API v3</a>.</li>
@@ -2758,7 +2623,7 @@ function Setup(props) {
         </article>
 
         <article className="card">
-          <h2>Database first-time values</h2>
+          <h2>Database values</h2>
           <p className="muted">Only two values must start in Vercel so data/secrets can persist: <code>MONGODB_URI</code> and <code>TOKEN_ENCRYPTION_KEY</code>. After redeploy, manage everything else here. Generated values are never saved automatically.</p>
           <div className="buttonRow">
             <button className="secondary" onClick={() => setGenerated({ ...generated, key: randomBase64(32) })}>Generate encryption key</button>
@@ -2770,7 +2635,7 @@ function Setup(props) {
       </section>
 
       <section className="card" id="setup-secrets">
-        <div className="cardHead"><h2>Secret keys by purpose</h2>
+        <div className="cardHead"><h2>Keys</h2>
           <Pill tone={data.system.secretsPersistent ? 'good' : 'warn'}>
             {data.system.secretsPersistent ? 'Encrypted + persistent' : 'Temporary demo storage'}
           </Pill></div>
@@ -2850,33 +2715,6 @@ function Setup(props) {
           <Pill tone={data.settings.testUploadStatus === 'passed' ? 'good' : 'warn'}>Test: {data.settings.testUploadStatus}</Pill>
         </article>
       </section>
-
-      <section className="card">
-        <h2>Watch Accounts</h2>
-        <div className="grid2">
-          <div><h3>YouTube</h3><p className="muted">Channel ID uses RSS fallback. Handle lookup, duration, and statistics need YOUTUBE_API_KEY.</p></div>
-          <div><h3>Instagram + Facebook</h3><p className="muted">Paste a profile link, or paste post links to load posts.</p></div>
-          <div><h3>TikTok</h3><p className="muted">Paste a profile link, or paste video links to load videos.</p></div>
-          <div><h3>AI + render</h3><p className="muted">Choose OpenAI, Gemini, or custom provider in Control and save AI_API_KEY here. Render worker receives the production package and returns an MP4 URL.</p></div>
-          <div><h3>Third-party transformation rule</h3><p className="muted">Other creators’ posts are topic inspiration only. Create a new angle and original script/visuals/voice/music/captions/metadata. Never reuse or closely recreate their footage, images, music, script, thumbnail, or presentation.</p></div>
-          <div><h3>Copyright provider</h3><p className="muted">Optional COPYRIGHT_PROVIDER_URL (set on the backend) receives the candidate/source/assets/report and returns score/findings. Without it, backend checks run and the UI says external fingerprint/Content ID check is not configured. The checker reduces risk; it is not clearance.</p></div>
-        </div>
-        <button className="secondary" onClick={() => setView('sources')}>Watch another account</button>
-      </section>
-
-      <section className="card">
-        <h2>Automation test</h2>
-        <p className="muted">Last check: {fmtDate(data.settings.lastAutoCheckAt)} · {data.settings.lastAutoCheckSummary || 'Not run yet.'}</p>
-        <div className="buttonRow">
-          <button className="secondary" onClick={() => post('/api/dry-run', {}, 'Dry-run passed. Nothing was uploaded.')}>Run dry-run</button>
-          <button className="secondary" onClick={() => post('/api/auto-check', {}, 'Auto-check completed.')}>Run automation check</button>
-          <button className="primary" onClick={async () => {
-            if (await confirmDialog('Process due approved videos now? Setup and safety gates still apply.', { confirmLabel: 'Process now' })) {
-              post('/api/auto-check', { processDue: true }, 'Due queue processed safely.');
-            }
-          }}>Process due uploads now</button>
-        </div>
-      </section>
     </>
   );
 }
@@ -2914,7 +2752,8 @@ function Control(props) {
   );
   return (
     <>
-      <PageHead eyebrow="SETTINGS" title="Choose how the system works" purpose="Change posting, AI creation, copyright safety, automation, and account options. Nothing here is hardcoded for you." text="Change a setting, save, and check the confirmation and Activity log. Secret keys stay in Setup and are never exported." />
+      <PageHead eyebrow="SETTINGS" title="Settings" purpose="Posting, defaults, account, and backup."
+        text="Keys stay in Setup. Advanced options are collapsed below." />
       <section className="grid2">
         <article className="card">
           <h2>Posting schedule</h2>
@@ -2964,8 +2803,8 @@ function Control(props) {
           <label>Pinned comment template<input value={form.pinnedCommentTemplate} onChange={e => set('pinnedCommentTemplate', e.target.value)} /></label>
         </article>
 
-        <article className="card">
-          <h2>Advanced production numbers</h2>
+        <CustomAccordion className="card advancedDetails" title="Advanced: production, AI, copyright">
+          <h2>Production numbers</h2>
           <label>Categories (comma separated)<input value={form.contentCategories} onChange={e => set('contentCategories', e.target.value)} /></label>
           <label>Formats (comma separated)<input value={form.contentFormats} onChange={e => set('contentFormats', e.target.value)} /></label>
           <div className="formGrid">
@@ -2987,9 +2826,7 @@ function Control(props) {
           </div>
           {toggle('notifyOnFailure', 'Alert on failure')}
           {toggle('notifyOnUpload', 'Alert on upload')}
-        </article>
 
-        <article className="card">
           <h2>AI creation + Watch Accounts</h2>
           {toggle('watcherEnabled', 'Check watched accounts automatically')}
           {toggle('watcherAutoCreateDraft', 'Automatically create an AI video job for new posts for new posts')}
@@ -3028,9 +2865,7 @@ function Control(props) {
           </div>
           <label>Visual style<textarea value={form.watcherVisualStyle || ''} onChange={e => set('watcherVisualStyle', e.target.value)} /></label>
           <p className="muted">AI key and video-maker keys are managed in Setup. An API key is a private service password; a render worker makes the MP4. No provider or model is hardcoded as the only option.</p>
-        </article>
 
-        <article className="card">
           <h2>Copyright safety</h2>
           <p className="muted">The checker reduces risk but cannot guarantee no claim, Content ID match, strike, or rights-holder action. High/blocked risk never auto-approves or auto-uploads.</p>
           <div className="formGrid">
@@ -3056,7 +2891,7 @@ function Control(props) {
           {toggle('copyrightRequireAttribution', 'Require source attribution where appropriate')}
           {toggle('copyrightRequireDisclosure', 'Require AI/synthetic disclosure')}
           <p className="muted">Manual override above the allowed limit needs explicit acknowledgement and is recorded in the activity log. Optional provider keys are managed in Setup.</p>
-        </article>
+        </CustomAccordion>
 
         <article className="card">
           <h2>Account</h2>
@@ -3153,16 +2988,6 @@ function Control(props) {
           await post('/api/settings/import', { settings: parsed }, 'Settings imported.');
           setImportText('');
         }}>Import settings</button>
-      </section>
-
-      <section className="card">
-        <h2>Activity history</h2>
-        {data.events.slice(0, 30).map(event => (
-          <div key={event.id} className="activityRow">
-            <Pill>{String(event.event || 'activity').replaceAll('_', ' ')}</Pill>
-            <span>{event.detail}</span><small>{fmtDate(event.createdAt)}</small>
-          </div>
-        ))}
       </section>
     </>
   );
