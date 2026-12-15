@@ -763,7 +763,8 @@ function MediaTools({ data, api, setToast, setError }) {
   const probe = result?.probe;
   return <section className="card">
     <div className="cardHead"><h2>Media tools</h2>
-      <span className="pill">{tools?.ffmpeg ? 'ffmpeg ready' : 'ffmpeg not available'}</span></div>
+      <span className="pill">{tools?.ffmpeg ? 'ffmpeg ready' : 'ffmpeg not available'}</span>
+      <span className="pill">{data.system.ytdlp?.available ? 'yt-dlp ready' : 'yt-dlp not available'}</span></div>
     <p className="muted">Download and process your own or rendered video files on the backend.
       Downloaded source media is never posted as-is; posting still needs AI transformation and copyright checks.</p>
     <label>Video file URL (HTTPS, direct MP4/MOV/WebM link)
@@ -1933,6 +1934,17 @@ function FullAuto({ source, api, put, setError }) {
     </div>
   );
 }
+
+// Preview embed URL per platform (interface only; playback stays on platform).
+function embedUrlFor(post) {
+  if (!post?.url) return '';
+  const id = post.externalId || '';
+  if (post.platform === 'tiktok' && /^\d+$/.test(id)) return `https://www.tiktok.com/embed/v2/${id}`;
+  if (post.platform === 'youtube' && id) return `https://www.youtube.com/embed/${encodeURIComponent(id)}`;
+  if (post.platform === 'instagram' && id) return `https://www.instagram.com/reel/${encodeURIComponent(id)}/embed`;
+  if (post.platform === 'facebook') return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(post.url)}&show_text=false`;
+  return '';
+}
 function Watcher(props) {
   const { data, post, put, act, api, setToast, setError, setView, mode = 'sources' } = props;
   const tab = props.watchTab || 'accounts'; const setTab = props.setWatchTab || (() => {});
@@ -1960,6 +1972,7 @@ function Watcher(props) {
     () => props.channelLoad?.note || props.channelLoad?.warning || props.channelLoad?.limitNote || '');
   const [channelLoading, setChannelLoading] = useState(false);
   const [copyrightReports, setCopyrightReports] = useState({});
+  const [previewPost, setPreviewPost] = useState(null);
   const [fact, setFact] = useState({ source1: '', source2: '' });
   const [fileUrl, setFileUrl] = useState('');
   const sources = data.sources || [];
@@ -2207,33 +2220,38 @@ function Watcher(props) {
             {(channelPosts ?? posts).map(postItem => {
               const report = copyrightReports[postItem.id];
               const views = postItem.views ?? postItem.viewCount ?? postItem.metrics?.views;
+              const duration = postItem.metrics?.durationSeconds || postItem.durationSeconds;
+              const idTitle = /^(tiktok|instagram|facebook|youtube) (video|post) [\w-]+$/i.test(postItem.title || '');
+              const realTitle = (!idTitle && postItem.title) || postItem.caption || postItem.description || 'Untitled video';
+              const state = String(postItem.state || postItem.queueState || postItem.fullAutoState || postItem.status || 'loaded').replaceAll('_', ' ');
               return (
               <article className="channelVideoCard" key={postItem.id}>
-                {postItem.thumbnailUrl
-                  ? <img src={postItem.thumbnailUrl} alt="" loading="lazy" />
-                  : <span className="channelThumbFallback" aria-hidden="true">▶</span>}
+                <button type="button" className="channelThumb" aria-label={`Play preview: ${realTitle}`}
+                  onClick={() => postItem.url && setPreviewPost(postItem)}>
+                  {postItem.thumbnailUrl
+                    ? <img src={postItem.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    : <span className="channelThumbFallback" aria-hidden="true">▶</span>}
+                  <span className="channelPlay" aria-hidden="true">▶</span>
+                  {duration ? <span className="channelDuration">{Math.floor(duration / 60)}:{String(Math.round(duration % 60)).padStart(2, '0')}</span> : null}
+                </button>
                 <div className="channelVideoBody">
-                  <span className="channelVideoHead"><strong>{postItem.title || 'Untitled'}</strong>
-                    <Pill tone={['posted','scheduled','copyright_checked','ai_done'].includes(postItem.state || postItem.queueState || postItem.fullAutoState) ? 'good'
-                      : ['held','failed','needs_check'].includes(postItem.state || postItem.queueState || postItem.fullAutoState) ? 'bad' : 'warn'}>
-                      {String(postItem.state || postItem.queueState || postItem.fullAutoState || postItem.status || 'loaded').replaceAll('_', ' ')}
-                    </Pill></span>
-                  <small>{postItem.platform || 'source'}{postItem.author ? ` · ${postItem.author}` : ''}
-                    {' · '}{postItem.publishedAt ? fmtDate(postItem.publishedAt) : 'date unknown'}
+                  <span className="channelVideoHead"><strong title={realTitle}>{realTitle}</strong>
+                    <Pill tone={['posted','scheduled','copyright checked','ai done'].includes(state) ? 'good'
+                      : ['held','failed','needs check'].includes(state) ? 'bad' : 'warn'}>{state}</Pill></span>
+                  <small>{postItem.platform || 'source'}{postItem.author ? ` · @${String(postItem.author).replace(/^@/, '')}` : ''}
                     {views != null ? ` · ${Number(views).toLocaleString('en-GB')} views` : ''}
-                    {postItem.duration ? ` · ${postItem.duration}` : ''} · {postItem.status || 'found'}</small>
+                    {' · '}{postItem.publishedAt ? fmtDate(postItem.publishedAt) : 'date unknown'}</small>
                   {(postItem.warning || postItem.raw?.warning) &&
                     <small className="warnText">{postItem.warning || postItem.raw.warning}</small>}
                   {report && <div className="gateBox">
-                    <strong>Copyright test (topic only, original video): {report.level || 'done'} · {riskOf(report)}/100</strong>
+                    <strong>Copyright test: {report.level || 'done'} · {riskOf(report)}/100</strong>
                     {(report.findings || []).slice(0, 3).map((finding, index) => (
                       <small key={index}>{finding.title || finding.message || finding.detail || String(finding)}
                         {finding.fix ? ` Fix: ${finding.fix}` : ''}</small>
                     ))}
                     {report.disclaimer && <small>{report.disclaimer}</small>}
                   </div>}
-                  <div className="buttonRow">
-                    {postItem.url && <a className="buttonLink" href={postItem.url} target="_blank" rel="noreferrer">Open post</a>}
+                  <div className="buttonRow channelCardActions">
                     <button className="secondary" onClick={async () => {
                       const result = await post(`/api/source-posts/${encodeURIComponent(postItem.id)}/create-job`, { generate: true });
                       setSelectedJobId(result.job.id);
@@ -2243,8 +2261,8 @@ function Watcher(props) {
                     <button className="ghost" onClick={async () => {
                       try {
                         const result = await post('/api/copyright/test', {
-                          sourcePostId: postItem.id, title: postItem.title,
-                          sourceTitle: postItem.title, sourceUrl: postItem.url
+                          sourcePostId: postItem.id, title: realTitle,
+                          sourceTitle: realTitle, sourceUrl: postItem.url
                         });
                         setCopyrightReports(current => ({ ...current, [postItem.id]: result.report || result }));
                         setToast('Copyright test completed by the backend. Topic only, original video.');
@@ -2261,6 +2279,19 @@ function Watcher(props) {
               </article>);
             })}
           </div>
+          {previewPost && <div className="previewOverlay" role="dialog" aria-modal="true"
+            aria-label="Video preview" onClick={() => setPreviewPost(null)}>
+            <div className="previewBox" onClick={event => event.stopPropagation()}>
+              <div className="cardHead"><strong>{previewPost.title || 'Video preview'}</strong>
+                <button className="ghost" onClick={() => setPreviewPost(null)}>Close</button></div>
+              {embedUrlFor(previewPost)
+                ? <iframe title="Video preview" src={embedUrlFor(previewPost)}
+                    allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+                : <p className="muted">Preview is not available here.</p>}
+              {previewPost.url && <a className="buttonLink" href={previewPost.url}
+                target="_blank" rel="noreferrer">Open post</a>}
+            </div>
+          </div>}
           <div className="buttonRow channelMoreRow">
             <button className="primary" disabled={channelLoading || !channelSourceId} onClick={async () => {
               try {

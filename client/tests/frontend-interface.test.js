@@ -254,3 +254,18 @@ test('removed features stay removed; core pages only, one purpose each', () => {
   // Settings backup busy state is declared exactly once (in Control).
   assert.equal((main.match(/const \[backupBusy, setBackupBusy\]/g) || []).length, 1);
 });
+
+test('loaded-video card: real thumbnail, click preview, title/views/date, compact actions', () => {
+  assert.match(main, /className="channelThumb"/);
+  assert.match(main, /referrerPolicy="no-referrer"/);
+  assert.match(main, /setPreviewPost\(postItem\)/);
+  assert.match(main, /embedUrlFor\(previewPost\)/);
+  assert.match(main, /tiktok\.com\/embed\/v2/);
+  assert.match(main, /realTitle/);
+  assert.match(main, /views/);
+  assert.match(main, /Create original AI video/);
+  assert.match(main, /Copyright test/);
+  assert.match(styles, /\.channelThumb \{[^}]*aspect-ratio: 4 \/ 5/);
+  assert.match(styles, /\.channelThumb img \{[^}]*object-fit: cover/);
+  assert.match(main, /yt-dlp ready/);
+});
