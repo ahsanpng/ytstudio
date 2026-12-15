@@ -973,3 +973,5 @@ html { scroll-padding-top: 64px; }
 .fullAutoCounts span { display: grid; gap: .1rem; background: var(--soft); border-radius: 10px; padding: .4rem .2rem; font-size: .78rem; overflow-wrap: anywhere; }
 .fullAutoCounts strong { font-size: 1.05rem; }
 .channelVideoHead { display: flex; gap: .5rem; align-items: flex-start; justify-content: space-between; min-width: 0; }
+.bulkVideoLinks { display: grid; gap: .5rem; }
+.bulkVideoLinks textarea { width: 100%; box-sizing: border-box; }

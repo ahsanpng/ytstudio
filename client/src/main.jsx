@@ -662,6 +662,8 @@ function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState('');
+  const [videoLinks, setVideoLinks] = useState('');
+  const [limitedSource, setLimitedSource] = useState(null);
   const submit = async event => {
     event.preventDefault();
     if (!url.trim()) return setToast('Paste a channel, account, or post link first.');
@@ -670,7 +672,10 @@ function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
       const result = await post('/api/channels/load', { url: url.trim() });
       const backendNote = result.note || result.warning || result.limitNote || result.message || '';
       setNote(backendNote);
-      setToast(result.message || 'Channel loaded. See its videos in Watch Accounts.');
+      setLimitedSource(result.needsVideoLinks || result.limited ? (result.source || null) : null);
+      setToast(result.needsVideoLinks
+        ? 'Account saved. Paste its video links below to load them.'
+        : result.message || 'Channel loaded. See its videos in Watch Accounts.');
       setUrl('');
       onLoaded?.(result);
     } catch { /* backend error already shown verbatim */ }
@@ -690,6 +695,27 @@ function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
         <button className="primary big" disabled={loading}>{loading ? 'Loading channel…' : 'Load channel videos'}</button>
       </form>
       {note && <div className="loginDemoNotice" role="note">{note}</div>}
+      {limitedSource && <div className="bulkVideoLinks">
+        <label>Paste video links from this account (one per line, as many as you like)
+          <textarea rows="5" value={videoLinks} onChange={e => setVideoLinks(e.target.value)}
+            placeholder={'https://www.tiktok.com/@name/video/…\nhttps://www.tiktok.com/@name/video/…'} /></label>
+        <button className="primary" disabled={loading || !videoLinks.trim()} onClick={async () => {
+          setLoading(true);
+          try {
+            const result = await post('/api/source-posts/import', {
+              urls: videoLinks.trim(), sourceId: limitedSource.id, autoCreateDraft: false
+            });
+            setToast(result.imported
+              ? `${result.imported} video(s) loaded into the grid${result.duplicates ? `, ${result.duplicates} duplicate(s) skipped` : ''}.`
+              : 'Those videos were already loaded. No duplicates added.');
+            if (result.errors?.length) setNote(`${result.errors.length} link(s) could not load: ${result.errors[0].error}`);
+            setVideoLinks('');
+            onLoaded?.({ source: limitedSource, note });
+          } catch { /* backend error already shown verbatim */ }
+          finally { setLoading(false); }
+        }}>Load these videos into the grid</button>
+        <small className="muted">No token needed — this works for someone else’s public account. Each loaded video can become a new original AI video (topic only).</small>
+      </div>}
     </section>
   );
 }
@@ -1961,7 +1987,7 @@ function Watcher(props) {
   const [importSourceId, setImportSourceId] = useState('');
   const [selectedJobId, setSelectedJobId] = useState('');
   const [channelSearch, setChannelSearch] = useState('');
-  const [channelSort, setChannelSort] = useState('newest');
+  const [channelSort, setChannelSort] = useState('all');
   const [channelSourceId, setChannelSourceId] = useState(
     () => props.channelLoad?.source?.id || props.channelLoad?.channel?.id || props.channelLoad?.sourceId || '');
   const [channelPosts, setChannelPosts] = useState(null); // null = not fetched yet
@@ -1995,8 +2021,8 @@ function Watcher(props) {
       const items = result.posts || result.sourcePosts || result.videos || result.items || [];
       setChannelPosts(current => append && current ? [...current, ...items] : items);
       setChannelTotal(result.total ?? result.count ?? null);
-      setChannelHasMore(Boolean(result.hasMore ?? result.nextOffset != null
-        ?? (result.total != null && offset + items.length < result.total)));
+      setChannelHasMore(result.hasMore != null ? Boolean(result.hasMore)
+        : result.total != null && offset + items.length < result.total);
       const backendNote = result.note || result.warning || result.limitNote || '';
       if (backendNote) setChannelNote(backendNote);
       return items;
@@ -2034,7 +2060,11 @@ function Watcher(props) {
     else {
       const result = await post('/api/sources', body, 'Account added. Running its first check…');
       if (result.source?.id) {
-        try { await post(`/api/sources/${encodeURIComponent(result.source.id)}/check`, {}, 'First check finished. Open Found posts.'); setTab('found'); }
+        try {
+          const checked = await post(`/api/sources/${encodeURIComponent(result.source.id)}/check`, {});
+          setToast(checked.note || 'First check finished. Open Channel videos.');
+          if (checked.needsVideoLinks) setTab('paste'); else setTab('found');
+        }
         catch { setToast('Account saved, but the first check needs attention. Open Watched accounts to see the exact fix.'); }
       }
     }
@@ -2042,15 +2072,15 @@ function Watcher(props) {
   };
   const platformHelp = {
     youtube: 'Example: paste a channel link or channel ID starting with UC. Public channels can be checked automatically.',
-    instagram: 'Example: @creatorname. Continuous checking usually needs an authorized professional account; paste a post link as the fallback.',
-    facebook: 'Example: a Page link. Continuous checking usually needs a Page you manage or authorization; paste a post link as the fallback.',
-    tiktok: 'Example: @creatorname. Continuous checking needs authorized TikTok access; paste a post link as the fallback.'
+    instagram: 'Example: @creatorname. Someone else’s public account saves with no token; paste its post links to load them. Token is optional, only for your own authorized account.',
+    facebook: 'Example: a Page link. Someone else’s public Page saves with no token; paste its post links to load them. Token is optional, only for a Page you manage.',
+    tiktok: 'Example: @creatorname. Someone else’s public account saves with no token; paste its video links to load them. Token is optional, only for your own authorized account.'
   };
   const platformCards = [
     ['youtube','YouTube','Channel link or UC… ID','Public channels: automatic check'],
-    ['tiktok','TikTok','@handle or profile link','Authorized access or paste post'],
-    ['instagram','Instagram','@handle or profile link','Authorized account or paste post'],
-    ['facebook','Facebook','Page link or Page ID','Managed Page or paste post']
+    ['tiktok','TikTok','@handle or profile link','Public account: no token, paste video links'],
+    ['instagram','Instagram','@handle or profile link','Public account: no token, paste post links'],
+    ['facebook','Facebook','Page link or Page ID','Public Page: no token, paste post links']
   ];
   const simpleStage = job => ['failed','needs_check'].includes(job.stage) || ['high','blocked'].includes(job.copyrightReport?.level) ? 'Blocked'
     : ['rendered','approval','scheduled','uploaded'].includes(job.stage) ? 'Ready to review'
@@ -2134,7 +2164,7 @@ function Watcher(props) {
         </article>}
         {tab === 'paste' && <article className="card">
           <h2>Paste a post link</h2>
-          <p className="muted">Paste one TikTok, YouTube, Instagram, or Facebook post link. We fetch the topic/details, then AI creates a new original video. Source media is not downloaded or reused.</p>
+          <p className="muted">Paste TikTok, YouTube, Instagram, or Facebook post/video links — one or many, one per line. No token needed, even for someone else’s public account. We fetch the topic/details, then AI creates a new original video. Source media is not downloaded or reused.</p>
           <label>Watched account (optional)<CustomSelect ariaLabel="Watched account (optional)" value={importSourceId}
             onChange={setImportSourceId}
             options={[{ value: '', label: 'No watched account' },
@@ -2193,7 +2223,7 @@ function Watcher(props) {
       <section className="grid2">
         {mode === 'sources' && tab === 'found' && <article className="card spanAll">
           <div className="cardHead"><h2>Loaded channel videos</h2>
-            <Pill>{channelTotal ?? (channelPosts ?? posts).length} total</Pill></div>
+            <Pill>Showing {(channelPosts ?? posts).length} of {channelTotal ?? (channelPosts ?? posts).length} videos</Pill></div>
           <p className="muted">All videos the backend loaded from watched channels/accounts. Topic only: creating from one makes a new original AI video; the copyright checker reduces risk, it is not clearance.</p>
           {channelNote && <div className="loginDemoNotice" role="note">{channelNote}</div>}
           <div className="toolbar channelToolbar">
@@ -2201,8 +2231,8 @@ function Watcher(props) {
               onChange={e => setChannelSearch(e.target.value)} />
             <CustomSelect ariaLabel="Sort loaded videos" value={channelSort} onChange={setChannelSort}
               options={[
-                { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' },
-                { value: 'views', label: 'Most views' }
+                { value: 'all', label: 'All videos' }, { value: 'newest', label: 'Newest' },
+                { value: 'oldest', label: 'Oldest' }, { value: 'views', label: 'Most viewed' }
               ]} />
             <CustomSelect ariaLabel="Platform / source filter" value={channelSourceId} onChange={setChannelSourceId}
               options={[{ value: '', label: 'All platforms / sources' },
@@ -2229,7 +2259,7 @@ function Watcher(props) {
           <div className="channelVideoGrid">
             {(channelPosts ?? posts).map(postItem => {
               const report = copyrightReports[postItem.id];
-              const views = postItem.views ?? postItem.viewCount;
+              const views = postItem.views ?? postItem.viewCount ?? postItem.metrics?.views;
               return (
               <article className="channelVideoCard" key={postItem.id}>
                 {postItem.thumbnailUrl
@@ -2510,10 +2540,10 @@ function SecretRow({ secret, post, put, act, setToast }) {
     GOOGLE_CLIENT_ID: 'Google Client ID', GOOGLE_CLIENT_SECRET: 'Google Client Secret',
     MONGODB_URI: 'MongoDB URI', TOKEN_ENCRYPTION_KEY: 'Token Encryption Key',
     BLOB_READ_WRITE_TOKEN: 'Storage Token (Vercel Blob)', CRON_SECRET: 'Cron Secret',
-    YOUTUBE_API_KEY: 'YouTube API Key (source checks)', META_APP_ID: 'Meta App ID',
-    META_APP_SECRET: 'Meta App Secret', META_ACCESS_TOKEN: 'Meta Access Token',
-    TIKTOK_CLIENT_KEY: 'TikTok Client Key', TIKTOK_CLIENT_SECRET: 'TikTok Client Secret',
-    TIKTOK_ACCESS_TOKEN: 'TikTok Access Token', AI_API_KEY: 'AI API Key',
+    YOUTUBE_API_KEY: 'YouTube API Key (source checks)', META_APP_ID: 'Meta App ID (optional)',
+    META_APP_SECRET: 'Meta App Secret (optional)', META_ACCESS_TOKEN: 'Meta Access Token (optional, own account only)',
+    TIKTOK_CLIENT_KEY: 'TikTok Client Key (optional)', TIKTOK_CLIENT_SECRET: 'TikTok Client Secret (optional)',
+    TIKTOK_ACCESS_TOKEN: 'TikTok Access Token (optional, own account only)', AI_API_KEY: 'AI API Key',
     RENDER_WORKER_URL: 'Render Worker URL', RENDER_WORKER_SECRET: 'Render Worker Secret',
     COPYRIGHT_PROVIDER_URL: 'Copyright Provider URL', COPYRIGHT_PROVIDER_API_KEY: 'Copyright Provider API Key'
   };
@@ -2522,8 +2552,8 @@ function SecretRow({ secret, post, put, act, setToast }) {
     MONGODB_URI:'Database connection. Needed so data does not reset.', TOKEN_ENCRYPTION_KEY:'Locks saved secrets and YouTube permission.',
     BLOB_READ_WRITE_TOKEN:'Lets the system store finished video files.', CRON_SECRET:'Protects the automatic timer endpoint.',
     YOUTUBE_API_KEY:'Helps check YouTube channels by handle and fetch details.', META_APP_ID:'Meta app ID for Facebook/Instagram access.',
-    META_APP_SECRET:'Private Meta app password.', META_ACCESS_TOKEN:'Permission token for managed Facebook/Instagram accounts.',
-    TIKTOK_CLIENT_KEY:'TikTok app ID.', TIKTOK_CLIENT_SECRET:'Private TikTok app password.', TIKTOK_ACCESS_TOKEN:'Permission token for an authorized TikTok account.',
+    META_APP_SECRET:'Private Meta app password.', META_ACCESS_TOKEN:'Optional. Only for a Facebook/Instagram account you manage. Not needed to watch someone else’s public account — paste post links instead.',
+    TIKTOK_CLIENT_KEY:'TikTok app ID.', TIKTOK_CLIENT_SECRET:'Private TikTok app password.', TIKTOK_ACCESS_TOKEN:'Optional. Only for your own authorized TikTok account. Not needed to watch someone else’s public account — paste video links instead.',
     AI_API_KEY:'Private key for your chosen AI provider.', RENDER_WORKER_URL:'Address of the separate video-maker service.',
     RENDER_WORKER_SECRET:'Password shared with the video-maker service.', COPYRIGHT_PROVIDER_URL:'Optional external fingerprint-check service.',
     COPYRIGHT_PROVIDER_API_KEY:'Private key for the optional copyright provider.'
@@ -2699,7 +2729,7 @@ function Setup(props) {
         {[
           ['Database + safety', ['MONGODB_URI','TOKEN_ENCRYPTION_KEY']],
           ['YouTube connection', ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','YOUTUBE_API_KEY']],
-          ['Watch Accounts', ['META_APP_ID','META_APP_SECRET','META_ACCESS_TOKEN','TIKTOK_CLIENT_KEY','TIKTOK_CLIENT_SECRET','TIKTOK_ACCESS_TOKEN']],
+          ['Watch Accounts (optional — own/authorized account only)', ['META_APP_ID','META_APP_SECRET','META_ACCESS_TOKEN','TIKTOK_CLIENT_KEY','TIKTOK_CLIENT_SECRET','TIKTOK_ACCESS_TOKEN']],
           ['AI creation', ['AI_API_KEY']],
           ['Video maker', ['RENDER_WORKER_URL','RENDER_WORKER_SECRET']],
           ['Storage + automatic timer', ['BLOB_READ_WRITE_TOKEN','CRON_SECRET']],
@@ -2770,8 +2800,8 @@ function Setup(props) {
         <h2>Watch Accounts platform limits</h2>
         <div className="grid2">
           <div><h3>YouTube</h3><p className="muted">Channel ID uses RSS fallback. Handle lookup, duration, and statistics need YOUTUBE_API_KEY.</p></div>
-          <div><h3>Instagram + Facebook</h3><p className="muted">Graph API checks Pages/IG professional accounts you manage with META_ACCESS_TOKEN. Public third-party accounts need authorization; manual URL import still works.</p></div>
-          <div><h3>TikTok</h3><p className="muted">Display API checks an authorized account with TIKTOK_ACCESS_TOKEN. Third-party monitoring needs Research API approval; manual URL import still works.</p></div>
+          <div><h3>Instagram + Facebook</h3><p className="muted">No token needed to save someone else’s public account. Paste its post links (one or many) and they load into the grid. META_ACCESS_TOKEN is optional and only auto-checks a Page/IG account you manage.</p></div>
+          <div><h3>TikTok</h3><p className="muted">No token needed to save someone else’s public account. TikTok does not allow listing another person’s videos via its official API without Research API approval, so paste video links (one or many) and they load into the grid. TIKTOK_ACCESS_TOKEN is optional and only auto-checks your own authorized account.</p></div>
           <div><h3>AI + render</h3><p className="muted">Choose OpenAI, Gemini, or custom provider in Control and save AI_API_KEY here. Render worker receives the production package and returns an MP4 URL.</p></div>
           <div><h3>Third-party transformation rule</h3><p className="muted">Other creators’ posts are topic inspiration only. Create a new angle and original script/visuals/voice/music/captions/metadata. Never reuse or closely recreate their footage, images, music, script, thumbnail, or presentation.</p></div>
           <div><h3>Copyright provider</h3><p className="muted">Optional COPYRIGHT_PROVIDER_URL (set on the backend) receives the candidate/source/assets/report and returns score/findings. Without it, backend checks run and the UI says external fingerprint/Content ID check is not configured. The checker reduces risk; it is not clearance.</p></div>

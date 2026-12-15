@@ -110,9 +110,16 @@ test('paste channel link: dashboard + watch entry, server-filtered grid', () => 
   assert.match(main, /load-more/);
   assert.match(main, /Loaded channel videos/);
   assert.match(main, /Search loaded videos/);
-  assert.match(main, /Newest first/);
-  assert.match(main, /Oldest first/);
-  assert.match(main, /Most views/);
+  assert.match(main, /All videos/);
+  assert.match(main, /label: 'Newest'/);
+  assert.match(main, /label: 'Oldest'/);
+  assert.match(main, /Most viewed/);
+  assert.match(main, /useState\('all'\)/); // All is the default filter
+  assert.match(main, /needsVideoLinks/);
+  assert.match(main, /Paste video links from this account/);
+  assert.match(main, /Load these videos into the grid/);
+  assert.match(main, /optional, own account only/);
+  assert.match(main, /No token needed/);
   assert.match(main, /Platform \/ source filter/);
   assert.match(main, /Refresh \/ check/);
   assert.match(main, /Load more from channel/);
