@@ -5,19 +5,19 @@
 Shorts Factory is a creator operating system, not a generic admin dashboard:
 mission control, idea scoring, script/fact-check workspace, production board,
 bulk publish queue with phone preview, calendar, honest local insights,
-guided setup with real YouTube OAuth, and a user-owned Control Center.
+guided setup with real YouTube OAuth, and a user-owned Settings.
 
 ## Page map
 
-- **Home:** next step, “Watch another account”, “Paste a post link”, Automation status, setup progress, counts, and blockers.
-- **1 Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, and see found posts. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
-- **2 Create:** AI jobs grouped as Waiting, Writing script, Making video, Ready to review, and Blocked, with script preview, copyright/fact status, blocker, and one next action.
-- **3 Review:** phone preview, edit title/description/tags/cover/file, copyright and licence checks, fact status, Approve/Reject.
-- **4 Schedule:** ready/scheduled/uploaded/failed/needs-check queue, bulk import, schedule preview/confirm, and 14-day calendar.
-- **Automation:** pause/resume, run now, auto-create, auto-approve safety limits, posting rules, full chain status, blockers, and activity.
-- **Setup:** ordered wizard — account, database, YouTube, AI key, video maker, storage/timer, private test — with grouped masked secret keys.
-- **Settings:** Posting, AI creation, Copyright safety, Automation, and Account controls.
-- **More tools:** optional Idea finder, Script editor, Production board, Numbers, and Activity. Starter ideas are pre-loaded topics, not live trends or fetched account posts; template variations are labelled “Template, not AI”.
+- **Dashboard:** Studio-style channel summary, latest video, alerts, activity, next step, Watch Accounts and Automation status. Local data only; no fake views or revenue.
+- **Content:** Studio-style video management with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; search/filter/sort, bulk actions, bulk import, calendar, and a video editor with Details, Copyright, Fact check, Schedule, and Analytics/Activity tabs.
+- **Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, see found posts, and open AI videos. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
+- **Copyright:** low-risk, needs-review, blocked, and claims-after-upload summary; searchable check table; findings/fixes, rerun, licence/attribution/disclosure records, provider status, and acknowledged override. Local checks are not Content ID clearance.
+- **Automation:** full check → fetch → AI create → copyright/fact check → approve → schedule → upload chain with status, toggles, next run, blockers, and activity.
+- **Analytics:** honest local workspace analytics only until real YouTube analytics data is connected.
+- **Setup:** channel connect, database, AI, video maker/render, storage/timer, private test, and secrets grouped by purpose.
+- **Settings:** channel/upload defaults, AI creation, copyright safety, automation, and account.
+- **More tools:** optional Idea finder, Script editor, Production board, local numbers, and Activity. Starter ideas are pre-loaded topics, not live trends or fetched account posts; template variations are labelled “Template, not AI”.
 
 ## Activity-flow map
 
@@ -72,7 +72,7 @@ requires durable files: Vercel Blob or accessible HTTPS URLs.
 
 1080×1920, 30fps, 20-30s, 10-12 scenes, each scene ≤3s, no repeated visual,
 hook in the first second, word-by-word captions, about -14 LUFS, two-source
-fact-check. Targets are editable in Control Center.
+fact-check. Targets are editable in Settings.
 
 ## Limits
 

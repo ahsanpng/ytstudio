@@ -22,15 +22,15 @@ due approved videos automatically when channel, test, and storage are ready.
 
 ## Page map
 
-- **Home:** next step, “Watch another account”, “Paste a post link”, Automation status, setup progress, counts, and blockers.
-- **1 Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, and see found posts. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
-- **2 Create:** AI jobs grouped as Waiting, Writing script, Making video, Ready to review, and Blocked, with script preview, copyright/fact status, blocker, and one next action.
-- **3 Review:** phone preview, edit title/description/tags/cover/file, copyright and licence checks, fact status, Approve/Reject.
-- **4 Schedule:** ready/scheduled/uploaded/failed/needs-check queue, bulk import, schedule preview/confirm, and 14-day calendar.
-- **Automation:** pause/resume, run now, auto-create, auto-approve safety limits, posting rules, full chain status, blockers, and activity.
-- **Setup:** ordered wizard — account, database, YouTube, AI key, video maker, storage/timer, private test — with grouped masked secret keys.
-- **Settings:** Posting, AI creation, Copyright safety, Automation, and Account controls.
-- **More tools:** optional Idea finder, Script editor, Production board, Numbers, and Activity. Starter ideas are pre-loaded topics, not live trends or fetched account posts; template variations are labelled “Template, not AI”.
+- **Dashboard:** Studio-style channel summary, latest video, alerts, activity, next step, Watch Accounts and Automation status. Local data only; no fake views or revenue.
+- **Content:** Studio-style video management with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; search/filter/sort, bulk actions, bulk import, calendar, and a video editor with Details, Copyright, Fact check, Schedule, and Analytics/Activity tabs.
+- **Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, see found posts, and open AI videos. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
+- **Copyright:** low-risk, needs-review, blocked, and claims-after-upload summary; searchable check table; findings/fixes, rerun, licence/attribution/disclosure records, provider status, and acknowledged override. Local checks are not Content ID clearance.
+- **Automation:** full check → fetch → AI create → copyright/fact check → approve → schedule → upload chain with status, toggles, next run, blockers, and activity.
+- **Analytics:** honest local workspace analytics only until real YouTube analytics data is connected.
+- **Setup:** channel connect, database, AI, video maker/render, storage/timer, private test, and secrets grouped by purpose.
+- **Settings:** channel/upload defaults, AI creation, copyright safety, automation, and account.
+- **More tools:** optional Idea finder, Script editor, Production board, local numbers, and Activity. Starter ideas are pre-loaded topics, not live trends or fetched account posts; template variations are labelled “Template, not AI”.
 
 ## Activity-flow map
 
@@ -198,7 +198,7 @@ Authorization: Bearer <RENDER_WORKER_SECRET>
 ```
 
 Without a worker, jobs stop honestly at `render_queued`; attach a rendered
-HTTPS MP4 URL manually. Rendered jobs create a Publish Control draft with
+HTTPS MP4 URL manually. Rendered jobs create a Content draft with
 attribution and AI-disclosure defaults. Auto-approve (default off) requires
 rendered file + fact-check sources + low copyright risk. Cron uploads only
 when YouTube is connected, the private test passed, a durable file exists,
@@ -218,7 +218,7 @@ URL/hash reuse, visuals/music/voice/font licence notes, attribution,
 AI/synthetic disclosure, reused/template risk, trademark/logo/person-likeness
 review fields, original-angle confirmation, and independent fact-check.
 
-Control Center gates: maximum allowed risk (default 69), auto-approve maximum
+Settings gates: maximum allowed risk (default 69), auto-approve maximum
 (default 29), manual review for medium/high, licence-note, attribution, and
 disclosure requirements. High/blocked risk cannot auto-approve or auto-upload.
 Manual override above the limit requires explicit acknowledgement and is
