@@ -45,7 +45,10 @@ test('frontend is interface-only: no scoring/similarity/schedule/CSV logic', () 
     '/api/tools/bulk-validate', '/api/tools/variations',
     '/api/settings/defaults', '/api/copyright/test',
     '/api/copyright/history', '/api/copyright/override',
-    '/api/videos/schedule-preview'
+    '/api/videos/schedule-preview',
+    '/api/media/download', '/api/media/tools/probe',
+    '/api/media/tools/thumbnail', '/api/media/tools/extract-audio',
+    '/api/media/tools/convert'
   ]) {
     assert.ok(main.includes(endpoint), `missing backend call: ${endpoint}`);
   }

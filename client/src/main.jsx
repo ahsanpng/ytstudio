@@ -852,7 +852,7 @@ function ActivityTimeline({ data }) {
 }
 function MoreTools(props) {
   const tab = props.moreTab || 'script'; const setTab = props.setMoreTab;
-  const tabs = [['script','Script editor'],['board','Production board'],['insights','Local numbers'],['activity','Activity']];
+  const tabs = [['script','Script editor'],['board','Production board'],['media','Media tools'],['insights','Local numbers'],['activity','Activity']];
   return <>
     <PageHead eyebrow="MORE TOOLS" title="Optional tools" text="You do not need these for the main source-to-upload flow. Use them when you want scripts, production tracking, numbers, or history." />
     <section className="moreGrid">
@@ -869,9 +869,54 @@ function MoreTools(props) {
     </nav>
     {tab === 'script' && <ScriptRoom {...props} />}
     {tab === 'board' && <Board {...props} />}
+    {tab === 'media' && <MediaTools {...props} />}
     {tab === 'insights' && <Insights {...props} />}
     {tab === 'activity' && <ActivityTimeline data={props.data} />}
   </>;
+}
+
+// Interface only: every action runs on the backend ffmpeg tool.
+function MediaTools({ data, api, setToast, setError }) {
+  const [url, setUrl] = useState('');
+  const [result, setResult] = useState(null);
+  const [working, setWorking] = useState('');
+  const tools = data.system.mediaTools;
+  const run = async (label, path, body = {}) => {
+    if (!url.trim()) { setError('Paste an HTTPS video file URL first.'); return; }
+    setWorking(label); setResult(null);
+    try {
+      const out = await api(path, { method: 'POST', body: JSON.stringify({ url: url.trim(), ...body }) });
+      setResult({ label, ...out });
+      setToast(`${label} finished.`);
+    } catch (err) { setError(err.message); }
+    finally { setWorking(''); }
+  };
+  const probe = result?.probe;
+  return <section className="card">
+    <div className="cardHead"><h2>Media tools</h2>
+      <span className="pill">{tools?.ffmpeg ? 'ffmpeg ready' : 'ffmpeg not available'}</span></div>
+    <p className="muted">Download and process your own or rendered video files on the backend.
+      Downloaded source media is never posted as-is; posting still needs AI transformation and copyright checks.</p>
+    <label>Video file URL (HTTPS, direct MP4/MOV/WebM link)
+      <input value={url} onChange={event => setUrl(event.target.value)} placeholder="https://example.com/video.mp4" /></label>
+    <div className="buttonRow">
+      <button className="primary" disabled={Boolean(working)} onClick={() => run('Download', '/api/media/download')}>Download</button>
+      <button className="secondary" disabled={Boolean(working)} onClick={() => run('Probe', '/api/media/tools/probe')}>Probe</button>
+      <button className="secondary" disabled={Boolean(working)} onClick={() => run('Thumbnail', '/api/media/tools/thumbnail', { atSeconds: 1 })}>Thumbnail</button>
+      <button className="secondary" disabled={Boolean(working)} onClick={() => run('Extract audio', '/api/media/tools/extract-audio')}>Extract audio</button>
+      <button className="secondary" disabled={Boolean(working)} onClick={() => run('Convert 9:16', '/api/media/tools/convert')}>Convert 9:16</button>
+    </div>
+    {working && <p className="muted">{working} running on the backend…</p>}
+    {probe && <p>Duration: {probe.durationSeconds ? `${Math.round(probe.durationSeconds)}s` : 'unknown'}
+      {probe.video ? ` · Video: ${probe.video.codec} ${probe.video.width}×${probe.video.height}` : ''}
+      {probe.audio ? ` · Audio: ${probe.audio.codec}` : ''} · Size: {Math.round((probe.sizeBytes || 0) / 1024)} KB</p>}
+    {result?.media && <p>Saved: <a href={result.media.fileUrl} target="_blank" rel="noreferrer">{result.media.fileName}</a>
+      {' '}({Math.round(result.media.size / 1024)} KB)</p>}
+    {result?.fileUrl && <p>Output: <a href={result.fileUrl} target="_blank" rel="noreferrer">{result.fileName || 'Open file'}</a>
+      {' '}({Math.round((result.size || 0) / 1024)} KB)</p>}
+    {(result?.dataUrl || result?.fileUrl) && result.label === 'Thumbnail' &&
+      <img src={result.dataUrl || result.fileUrl} alt="Video thumbnail" style={{ maxWidth: 180, borderRadius: 12 }} />}
+  </section>;
 }
 
 function Automation({ data, post, put, setView, setToast }) {
