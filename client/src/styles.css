@@ -821,3 +821,111 @@ label .customSelect, label .customPicker { display: block; }
   .customChevron, .customToggleTrack, .customToggleThumb, .customCheckBox, .customCheckBox svg { transition: none; }
   .customDialog { animation: none; }
 }
+
+/* No page-level horizontal scroll: layout wraps downward on every page */
+html, body { max-width: 100%; overflow-x: hidden; }
+img, video, canvas, svg { max-width: 100%; }
+.shell, .studioShell, .page, .studioPage, .card, .loginCard, .customDialog,
+.heroCard, .nextActionCard, .watchHero, .automationHero, .automationStatus,
+.ideaCard, .sourceCard, .dayCard, .boardCard, .emptyState, .copyrightPanel,
+.finding, .alert, .systemStrip, .bulkBar, .gateBox, .countCard, .stepCard {
+  min-width: 0; max-width: 100%;
+}
+p, small, strong, a, code, li, .pill, .tableTitle strong, .tableTitle small,
+.sidebarChannel strong, .sidebarChannel small, .accountMenuHead strong,
+.accountMenuHead small, .brand strong, .brand small, .studioMenu strong,
+.studioMenu small, .sourceCard, .postRow, .jobRow, .activityRow, .dayCard,
+.boardCard, .ideaCard, .finding, .alert, .systemStrip, .emptyState,
+.queueMain, .missionRow, .channelCard, .copyBox code, .secretRow small {
+  overflow-wrap: anywhere;
+}
+.pill { max-width: 100%; white-space: normal; text-align: center; }
+
+/* Fractional grids can shrink below content size instead of widening the page */
+.hero { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.homeHero { grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr); }
+.grid2, .formGrid, .checklist, .compactPlatforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.scriptLayout { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.publishLayout { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+.bento, .metricGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.flowSteps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.barRow { grid-template-columns: 96px minmax(0, 1fr) 30px; }
+:where(.hero, .homeHero, .grid2, .formGrid, .scriptLayout, .publishLayout,
+  .bento, .metricGrid, .flowSteps, .checklist, .studioDashboardGrid,
+  .ideaGrid, .calendarGrid, .setupSteps, .sourceGrid, .countGrid,
+  .stageSummary, .moreGrid, .platformGrid, .helpGrid, .kanban) > * { min-width: 0; }
+
+/* Auto-fit grids never force a column wider than the screen */
+.ideaGrid { grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+.calendarGrid { grid-template-columns: repeat(auto-fill, minmax(min(165px, 100%), 1fr)); }
+.setupSteps { grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); }
+.sourceGrid { grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr)); }
+.countGrid, .stageSummary, .moreGrid { grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
+.platformGrid { grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); }
+.studioDashboardGrid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.helpGrid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.flowSteps.compact { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+
+/* Flex rows wrap or shrink instead of pushing the page sideways */
+.topbar, .studioTopbar, .brand, .topActions, .cardHead, .toolbar, .buttonRow,
+.ideaRow, .variation, .queueRow, .activityRow, .secretRow, .missionRow,
+.channelCard, .copyBox, .setupHero, .watchHero, .automationHero,
+.automationStatus, .systemStrip, .bulkBar, .customFile, .rangeWithNumber,
+.postRow, .jobRow, .loginWorkflow { min-width: 0; max-width: 100%; }
+.brand, .brand > span:last-child, .topActions, .cardHead > *, .queueMain,
+.missionRow > *, .activityRow > *, .channelCard > *, .copyBox code,
+.postRow > div, .jobRow span, .toastNotice span, .customCheckLabel { min-width: 0; }
+.cardHead, .channelCard, .setupHero { flex-wrap: wrap; }
+.brand strong, .brand small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar input { flex: 1 1 180px; min-width: 0; }
+.toolbar .customSelect { flex: 1 1 170px; min-width: 0; }
+.secretRow > div:first-child { flex: 1 1 200px; min-width: 0; }
+.secretRow input { flex: 1 1 180px; min-width: 0; }
+.watchActions { min-width: 0; flex: 0 1 300px; }
+.rangeWithNumber .customRangeWrap { min-width: 0; }
+.loginWorkflow { flex-wrap: wrap; }
+
+/* Wide tables/boards scroll only inside their own container */
+.studioTable, .kanban, .videoDetailTabs, .envBox, .postList, .jobList {
+  max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.studioTableHead, .studioTableRow, .studioContentRow { min-width: 920px; }
+.contentTableHead, .studioContentRow {
+  grid-template-columns: 34px minmax(180px, 1.7fr) 118px 132px 54px 102px 98px 160px;
+}
+.copyrightTable .studioTableHead, .copyrightTable .studioTableRow {
+  grid-template-columns: minmax(200px, 1.6fr) 130px minmax(120px, 1fr) 80px 150px 160px;
+}
+.studioTableRow > *, .studioContentRow > *, .studioTableHead > * { min-width: 0; }
+.kanban { grid-auto-columns: minmax(min(215px, 85vw), 1fr); }
+.envBox { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Fixed bars, menus, and popovers stay inside the viewport */
+.bottomNav { max-width: 100vw; }
+.bottomNav button { min-width: 0; }
+.studioMenu { max-width: calc(100vw - 1rem); }
+.customPopover { max-width: calc(100vw - 16px); }
+.overlay, .customDialogOverlay { overflow-x: hidden; }
+.palette, .helpModal, .customDialog { max-width: 100%; min-width: 0; }
+.mobileCreateSheet { max-width: calc(100vw - 1.6rem); }
+
+@media (max-width: 1100px) {
+  .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero, .homeHero, .publishLayout, .scriptLayout, .flowSteps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .bento, .grid2, .formGrid { grid-template-columns: minmax(0, 1fr); }
+  .countGrid, .stageSummary, .moreGrid { grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr)); }
+  .metricGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .checklist { grid-template-columns: minmax(0, 1fr); }
+  .barRow { grid-template-columns: 84px minmax(0, 1fr) 30px; }
+  .studioTableHead, .studioTableRow, .studioContentRow { min-width: 0; }
+  .contentTableHead { display: none; }
+  .studioContentRow { grid-template-columns: 34px minmax(0, 1fr); }
+  .copyrightTable .studioTableHead { display: none; }
+  .copyrightTable .studioTableRow { grid-template-columns: minmax(0, 1fr); }
+  .secretRow > div:first-child, .secretRow input { flex-basis: 100%; }
+  .toolbar input, .toolbar .customSelect { flex-basis: 140px; }
+  .topActions { flex-shrink: 0; }
+  .brand { min-width: 0; }
+}

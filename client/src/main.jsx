@@ -1552,7 +1552,6 @@ function Publish(props) {
                 ]} />
               <button className="secondary" onClick={() => setView('sources')}>＋ Create from post</button>
             </div>
-            <div className="studioTableHead contentTableHead"><span></span><span>Video</span><span>Visibility / status</span><span>Date</span><span>Views</span><span>Copyright</span><span>Fact check</span><span>Actions</span></div>
             {<div className="bulkBar">
               <Pill>{bulkIds.length} selected</Pill>
               <button className="secondary" onClick={() => bulkAction('approve_schedule', 'Selected drafts approved and scheduled.')}>Approve and choose schedule</button>
@@ -1566,6 +1565,8 @@ function Publish(props) {
                 setToast('Metadata pack downloaded.');
               }}>Export metadata JSON</button>
             </div>}
+            <div className="studioTable">
+            <div className="studioTableHead contentTableHead"><span></span><span>Video</span><span>Visibility / status</span><span>Date</span><span>Views</span><span>Copyright</span><span>Fact check</span><span>Actions</span></div>
             {visibleVideos.map(item => (
               <div key={item.id} className={`queueRow studioContentRow ${item.id === video.id ? 'selected' : ''}`}>
                 <CustomCheckbox ariaLabel={`Select ${item.title}`} checked={bulkIds.includes(item.id)} onChange={() => toggleBulk(item.id)} />
@@ -1586,6 +1587,7 @@ function Publish(props) {
                 </span>
               </div>
             ))}
+            </div>
             {!visibleVideos.length && <EmptyState title="No content matches" text="Clear search/filter, upload a video, or create one from a watched account."
               action="Watch another account" onAction={() => setView('sources')} />}
           </article>
