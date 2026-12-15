@@ -632,9 +632,9 @@ function setupState(data) {
       why:'A render worker is a separate service that turns the script, visuals, voice, and captions into an MP4 file.',
       detail:data.system.watcher.renderWorker ? 'Video maker is connected.' : 'Connect a render worker, or attach finished MP4 links manually.',
       action:'Set up video maker', view:'setup' },
-    { key:'storage', title:'Storage + automatic timer', done:Boolean(data.system.storage.blobConfigured && cron),
+    { key:'storage', title:'Storage + automatic timer', done:Boolean((data.system.storage.configured ?? data.system.storage.blobConfigured) && cron),
       why:'Storage keeps finished videos safely. Cron is the automatic timer that checks sources and due uploads.',
-      detail:`Storage: ${data.system.storage.blobConfigured ? 'ready' : 'not connected'}. Timer secret: ${cron ? 'ready' : 'missing'}.`,
+      detail:`Storage: ${(data.system.storage.configured ?? data.system.storage.blobConfigured) ? 'ready' : 'not connected'}. Timer secret: ${cron ? 'ready' : 'missing'}.`,
       action:'Set up storage + timer', view:'setup' },
     { key:'test', title:'Run one private test', done:data.settings.testUploadStatus === 'passed',
       why:'A private test proves the correct channel and upload flow before automation starts.',
@@ -993,7 +993,7 @@ function Automation({ data, post, put, setView, setToast }) {
     </section>
     <CustomAccordion className="card advancedDetails" title="Advanced automation details">
       <p><strong>Cron</strong> is the automatic timer. <strong>Render worker</strong> makes the MP4. <strong>Storage</strong> keeps the finished file until upload time.</p>
-      <p>Timer secret: {data.system.env?.CRON_SECRET ? 'ready' : 'missing'} · Storage: {data.system.storage.blobConfigured ? 'ready' : 'not connected'} · Video maker: {data.system.watcher.renderWorker ? 'ready' : 'not connected'}.</p>
+      <p>Timer secret: {data.system.env?.CRON_SECRET ? 'ready' : 'missing'} · Storage: {(data.system.storage.configured ?? data.system.storage.blobConfigured) ? 'ready' : 'not connected'} · Video maker: {data.system.watcher.renderWorker ? 'ready' : 'not connected'}.</p>
       <div className="buttonRow">
         <button className="secondary" onClick={() => post('/api/sources/check-all', {}, 'Watched accounts checked. See Found posts and Activity.')}>Check watched accounts now</button>
         <button className="secondary" onClick={() => post('/api/dry-run', {}, 'Safe dry-run finished. Nothing was uploaded.')}>Safe dry-run</button>
@@ -2584,7 +2584,9 @@ function SecretRow({ secret, post, put, act, setToast }) {
   const labels = {
     GOOGLE_CLIENT_ID: 'Google Client ID', GOOGLE_CLIENT_SECRET: 'Google Client Secret',
     MONGODB_URI: 'MongoDB URI', TOKEN_ENCRYPTION_KEY: 'Token Encryption Key',
-    BLOB_READ_WRITE_TOKEN: 'Storage Token (Vercel Blob)', CRON_SECRET: 'Cron Secret',
+    CLOUDINARY_CLOUD_NAME: 'Cloudinary Cloud Name', CLOUDINARY_API_KEY: 'Cloudinary API Key',
+    CLOUDINARY_API_SECRET: 'Cloudinary API Secret',
+    BLOB_READ_WRITE_TOKEN: 'Storage Token (Vercel Blob, optional)', CRON_SECRET: 'Cron Secret',
     YOUTUBE_API_KEY: 'YouTube API Key (source checks)', META_APP_ID: 'Meta App ID (optional)',
     META_APP_SECRET: 'Meta App Secret (optional)', META_ACCESS_TOKEN: 'Meta Access Token (optional, own account only)',
     TIKTOK_CLIENT_KEY: 'TikTok Client Key (optional)', TIKTOK_CLIENT_SECRET: 'TikTok Client Secret (optional)',
@@ -2595,7 +2597,9 @@ function SecretRow({ secret, post, put, act, setToast }) {
   const help = {
     GOOGLE_CLIENT_ID:'Identifies this app to Google.', GOOGLE_CLIENT_SECRET:'Private Google app password. Never share it.',
     MONGODB_URI:'Database connection. Needed so data does not reset.', TOKEN_ENCRYPTION_KEY:'Locks saved secrets and YouTube permission.',
-    BLOB_READ_WRITE_TOKEN:'Lets the system store finished video files.', CRON_SECRET:'Protects the automatic timer endpoint.',
+    CLOUDINARY_CLOUD_NAME:'From your Cloudinary dashboard. Videos are stored there.',
+    CLOUDINARY_API_KEY:'From your Cloudinary dashboard.', CLOUDINARY_API_SECRET:'Private Cloudinary password. Never share it.',
+    BLOB_READ_WRITE_TOKEN:'Optional backup storage.', CRON_SECRET:'Protects the automatic timer endpoint.',
     YOUTUBE_API_KEY:'Helps check YouTube channels by handle and fetch details.', META_APP_ID:'Meta app ID for Facebook/Instagram access.',
     META_APP_SECRET:'Private Meta app password.', META_ACCESS_TOKEN:'Optional.',
     TIKTOK_CLIENT_KEY:'TikTok app ID.', TIKTOK_CLIENT_SECRET:'Private TikTok app password.', TIKTOK_ACCESS_TOKEN:'Optional.',
@@ -2663,8 +2667,8 @@ function Setup(props) {
   };
   const cronReady = secrets.some(secret => secret.key === 'CRON_SECRET' && secret.configured) || data.system.env?.CRON_SECRET;
   const steps = setupState(data).map(step => step.key === 'storage'
-    ? { ...step, done: Boolean(data.system.storage.blobConfigured && cronReady),
-        detail: `Storage: ${data.system.storage.blobConfigured ? 'ready' : 'not connected'}. Automatic timer secret: ${cronReady ? 'ready' : 'missing'}.` }
+    ? { ...step, done: Boolean((data.system.storage.configured ?? data.system.storage.blobConfigured) && cronReady),
+        detail: `Storage: ${(data.system.storage.configured ?? data.system.storage.blobConfigured) ? 'ready' : 'not connected'}. Automatic timer secret: ${cronReady ? 'ready' : 'missing'}.` }
     : step);
   const progress = Math.round(steps.filter(step => step.done).length / steps.length * 100);
   const nextStep = steps.find(step => !step.done);
@@ -2676,6 +2680,9 @@ function Setup(props) {
     'GOOGLE_CLIENT_ID=YOUR_ID.apps.googleusercontent.com',
     'GOOGLE_CLIENT_SECRET=YOUR_SECRET',
     `APP_URL=${location.origin}`,
+    'CLOUDINARY_CLOUD_NAME=YOUR_CLOUD_NAME',
+    'CLOUDINARY_API_KEY=YOUR_API_KEY',
+    'CLOUDINARY_API_SECRET=YOUR_API_SECRET',
     'BLOB_READ_WRITE_TOKEN=YOUR_BLOB_TOKEN',
     `CRON_SECRET=${generated.cron || 'GENERATE_BELOW'}`,
     'YOUTUBE_API_KEY=',
@@ -2768,6 +2775,9 @@ function Setup(props) {
             {data.system.secretsPersistent ? 'Encrypted + persistent' : 'Temporary demo storage'}
           </Pill></div>
         <p className="muted">Environment values win over saved values. Source is shown for each secret. Audit log records name and time only, never values.</p>
+        <p><Pill tone={data.system.storage.configured ? 'good' : 'warn'}>
+          {data.system.storage.configured ? `Video storage: ${data.system.storage.provider}` : 'Storage not connected'}
+        </Pill></p>
         {secretsError && <div className="alert bad">Secret status could not load: {secretsError}
           <button className="secondary" onClick={loadSecrets}>Try again</button></div>}
         {!secretsError && !secrets.length && <p className="muted">Loading secret status…</p>}
@@ -2777,7 +2787,7 @@ function Setup(props) {
           ['Watch Accounts (optional — own/authorized account only)', ['META_APP_ID','META_APP_SECRET','META_ACCESS_TOKEN','TIKTOK_CLIENT_KEY','TIKTOK_CLIENT_SECRET','TIKTOK_ACCESS_TOKEN']],
           ['AI creation', ['AI_API_KEY']],
           ['Video maker', ['RENDER_WORKER_URL','RENDER_WORKER_SECRET']],
-          ['Storage + automatic timer', ['BLOB_READ_WRITE_TOKEN','CRON_SECRET']],
+          ['Video storage (Cloudinary) + automatic timer', ['CLOUDINARY_CLOUD_NAME','CLOUDINARY_API_KEY','CLOUDINARY_API_SECRET','BLOB_READ_WRITE_TOKEN','CRON_SECRET']],
           ['Optional copyright provider', ['COPYRIGHT_PROVIDER_URL','COPYRIGHT_PROVIDER_API_KEY']]
         ].map(([group, keys]) => <CustomAccordion key={group} className="secretGroup"
           defaultOpen={['Database + safety','YouTube connection','AI creation'].includes(group)}

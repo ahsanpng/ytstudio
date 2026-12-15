@@ -54,6 +54,14 @@ test('frontend is interface-only: no scoring/similarity/schedule/CSV logic', () 
   }
 });
 
+test('Cloudinary storage fields in Setup, interface only', () => {
+  for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']) {
+    assert.ok(main.includes(key), `missing ${key}`);
+  }
+  assert.match(main, /Video storage \(Cloudinary\)/);
+  assert.match(main, /Storage not connected/);
+});
+
 test('copyright + watch copy: topic only, original, checker is not clearance', () => {
   assert.match(main, /topic only/i);
   assert.match(main, /original video/i);
