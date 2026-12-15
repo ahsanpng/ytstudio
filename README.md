@@ -1,13 +1,21 @@
 # Shorts Factory
 
-English-only MERN creator operating system for a faceless History + Science
-Facts Shorts channel. Normal user login (no admin panel): every user gets
-their own workspace, videos, channel connection, settings, and secrets.
+English-only creator operating system for a faceless History + Science
+Facts Shorts channel. **This repo is the frontend interface only** — all
+business logic (auth/session, database, media storage/validation, secrets,
+settings, scheduling, copyright, watcher, AI, scoring, script checks, bulk
+parsing/validation, schedule math, title variations, settings defaults,
+copyright testing) lives in the
+backend repo `ahsanpng/ytstudio-indol`
+(https://ytstudio-indol.vercel.app/). The frontend sends input to same-origin
+`/api` (proxied to the backend) and displays what the backend returns.
+Normal user login (no admin panel): every user gets their own workspace,
+videos, channel connection, settings, and secrets.
 
 ## What it does
 
 - **Today:** next best action, mission checklist, coverage, countdown, blockers
-- **Idea Lab:** searchable idea bank, transparent scores, template variations
+- **Topics:** from Watch Accounts and your own input; no starter-idea bank
 - **Script Room:** hook/script editing, duration and scene estimates, two sources
 - **Board:** drag-and-drop production stages with readiness checklists
 - **Publish:** bulk CSV/JSON/file import, phone preview, metadata quality,
@@ -25,12 +33,17 @@ due approved videos automatically when channel, test, and storage are ready.
 - **Dashboard:** Studio-style channel summary, latest video, alerts, activity, next step, Watch Accounts and Automation status. Local data only; no fake views or revenue.
 - **Content:** Studio-style video management with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; search/filter/sort, bulk actions, bulk import, calendar, and a video editor with Details, Copyright, Fact check, Schedule, and Analytics/Activity tabs.
 - **Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, see found posts, and open AI videos. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
-- **Copyright:** low-risk, needs-review, blocked, and claims-after-upload summary; searchable check table; findings/fixes, rerun, licence/attribution/disclosure records, provider status, and acknowledged override. Local checks are not Content ID clearance.
+- **Copyright:** interface for the backend Copyright Testing tool — select a
+  video/AI job or paste an ad-hoc draft (title/script/source text), run/rerun
+  the test, and see the backend report (risk, level, findings + fixes,
+  similarity, checked-at, disclaimer), test history, and acknowledged
+  override. Topic only, original video; the checker reduces risk, it is not
+  clearance.
 - **Automation:** full check → fetch → AI create → copyright/fact check → approve → schedule → upload chain with status, toggles, next run, blockers, and activity.
 - **Analytics:** honest local workspace analytics only until real YouTube analytics data is connected.
 - **Setup:** channel connect, database, AI, video maker/render, storage/timer, private test, and secrets grouped by purpose.
 - **Settings:** channel/upload defaults, AI creation, copyright safety, automation, and account.
-- **More tools:** optional Idea finder, Script editor, Production board, local numbers, and Activity. Starter ideas are pre-loaded topics, not live trends or fetched account posts; template variations are labelled “Template, not AI”.
+- **More tools:** Script editor, Production board, local numbers, and Activity. Topics come from Watch Accounts and your own input.
 
 ## Activity-flow map
 
@@ -46,19 +59,43 @@ due approved videos automatically when channel, test, and storage are ready.
 10. **Settings/secrets:** change → validate → save → confirmation → Activity log. Secrets stay masked; test/replace/delete are explicit.
 11. **Recovery:** missing setup, platform authorization limits, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
 
+## Architecture (frontend/backend split)
+
+- Frontend (interface only): this repo (`ahsanpng/ytstudio`) on
+  https://ytstudiopng.vercel.app/ — React/Vite static build (`client/`).
+  It only renders the interface and sends user input: no server code, no
+  business logic, no auth/session handling (no stored tokens), no database
+  or media control, no secrets, no env vars. `vercel.json` builds to
+  `client/dist` and rewrites `/api/:path*` to
+  `https://ytstudio-indol.vercel.app/api/:path*` before the SPA fallback, so
+  the backend session cookie stays same-site. There is no cron in this repo.
+- Backend (all logic): `ahsanpng/ytstudio-indol` on
+  https://ytstudio-indol.vercel.app/ — Express/MongoDB API owning
+  auth/session (HttpOnly cookie set by `POST /api/auth/login|signup`,
+  checked via `GET /api/auth/me`, cleared by `POST /api/auth/logout`;
+  mutations send `X-Requested-With: ytstudio`), database, media
+  validation/storage (`POST /api/media/upload`,
+  `POST /api/videos/:id/upload-file`), workspace backup
+  (`GET /api/workspace/export`, `POST /api/workspace/import`), secrets,
+  settings, scheduling, copyright, watcher (including paste-channel-link
+  `POST /api/channels/load` and server-filtered `GET /api/source-posts`),
+  AI, tools (`/api/tools/*`), and the daily cron. All env vars/secrets live
+  on the backend Vercel project, not here.
+
 ## Beginner setup
 
-1. Deploy to Vercel (settings below).
-2. In Vercel env vars, set only the bootstrap pair first:
-   `MONGODB_URI` and `TOKEN_ENCRYPTION_KEY`, then redeploy.
+1. Deploy the backend repo to its Vercel project, then this frontend repo to
+   the ytstudiopng project (settings below).
+2. In the **backend** project's Vercel env vars, set only the bootstrap pair
+   first: `MONGODB_URI` and `TOKEN_ENCRYPTION_KEY`, then redeploy.
 3. Open the app, create your account, and open **Setup**.
 4. Follow the highlighted step: Google Cloud → copy redirect URI →
    save Client ID/Secret in Secrets → Connect YouTube → choose channel.
-5. Add a Vercel Blob token in Secrets, or use accessible HTTPS file URLs.
+5. Configure backend media storage in Secrets (the backend validates and stores uploaded files), or use accessible HTTPS file URLs.
 6. Approve one private video and run the private test upload.
 7. Bulk add videos, preview the schedule, approve, and let cron post.
 
-Redirect URI example: `https://YOUR_DOMAIN/api/youtube/callback`
+Redirect URI: `https://ytstudiopng.vercel.app/api/youtube/callback` (frontend domain; it proxies to the backend)
 
 Google steps: create a Cloud project, enable **YouTube Data API v3**, create
 an **OAuth client ID (Web application)**, add the redirect URI above, and add
@@ -73,38 +110,35 @@ require app verification before public users can connect.
 - Build Command: `npm run build`
 - Output Directory: `client/dist`
 
-Env vars: `MONGODB_URI`, `TOKEN_ENCRYPTION_KEY`, `APP_URL`,
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` (optional
-when `APP_URL` is set), `BLOB_READ_WRITE_TOKEN`, `CRON_SECRET`.
-After bootstrap, Google/storage/cron secrets can be managed in Setup instead.
+Env vars: **none in this frontend project.** `MONGODB_URI`,
+`TOKEN_ENCRYPTION_KEY`, `APP_URL`, Google OAuth values,
+`BLOB_READ_WRITE_TOKEN`, `CRON_SECRET`, and AI/render/copyright-provider
+values all belong to the backend project (`ytstudio-indol`). After
+bootstrap, Google/storage/cron secrets can be managed in Setup instead.
 
-Cron: `vercel.json` calls `/api/cron/auto-check` daily at 13:00 UTC
-(18:00 Asia/Karachi, one hour before the default 19:00 slot). Vercel Hobby
-cron is limited (daily); hourly posting needs a Pro plan or an external
-scheduler sending `Authorization: Bearer CRON_SECRET`.
+Cron: runs on the backend deployment only; this frontend `vercel.json` has
+no cron, only the `/api` proxy rewrite and SPA fallback.
 
 ## Safety and secrets
 
-- Passwords are scrypt-hashed. Sessions are httpOnly cookies with hashed
-  server-side tokens. No admin role exists.
+- Passwords are scrypt-hashed on the backend. Sessions are backend-owned
+  HttpOnly cookies; the frontend stores no session token and only sends
+  credentials with each `/api` request. No admin role exists.
 - Secrets are write-only in the UI, AES-256-GCM encrypted in MongoDB, masked
   after saving, and never returned, logged, or exported.
 - Bootstrap limit: the first MongoDB URI and encryption key must come from
   Vercel env. Without them, data/secrets are temporary demo data. A MongoDB
   URI saved in the UI still needs the same value in Vercel env + redeploy to
   become the live database.
-- Device backup safety net: while signed in, the workspace (settings, videos,
-  ideas, watched accounts/posts, AI jobs, copyright reports, activity) is
-  backed up to this browser's local storage, keyed by account email. If the
-  demo server resets and login reports the account missing, signing in with
-  the same email/password recreates the account and restores the workspace.
-  Settings also offers backup download, restore from file, and clear device
-  backup. Backups never include passwords, secrets, API keys, session data, or
-  YouTube tokens, and restore resets channel verification/test status. This
-  protects same-browser use only; MongoDB is still required for permanent,
-  multi-device storage and real automation.
+- Data is saved in the backend database. Settings → Backup downloads a
+  backup file from the backend (`GET /api/workspace/export`) and restores
+  one through the backend (`POST /api/workspace/import`), which validates
+  it. Backups never include passwords, secrets, API keys, session data, or
+  YouTube tokens. There is no browser/device backup; MongoDB on the backend
+  is required for permanent, multi-device storage and real automation, and
+  demo-mode limits are shown from the backend health response.
 - Uploads stay gated: approved exact video + connected channel + private
-  test passed + durable file (Blob or HTTPS URL). Uncertain results become
+  test passed + durable backend-stored file or HTTPS URL. Uncertain results become
   `needs_check` and are never blind-retried.
 - Scheduled videos start private with `publishAt`. Defaults: Education,
   English, made-for-kids No, AI disclosure Yes — all editable in Control.
@@ -113,17 +147,16 @@ scheduler sending `Authorization: Bearer CRON_SECRET`.
 
 ```bash
 npm install
-cp .env.example .env
 npm run dev
 ```
 
-Frontend `http://localhost:5173`, API `http://localhost:5000`.
-Without `MONGODB_URI`, per-user memory tenants are used for local review.
+Frontend `http://localhost:5173`; Vite proxies `/api` to the backend
+deployment (https://ytstudio-indol.vercel.app/). No `.env` is needed here.
 
 ## Test and build
 
 ```bash
-npm test
+npm test   # frontend smoke tests (interface-only invariants, no backend)
 npm run build
 ```
 

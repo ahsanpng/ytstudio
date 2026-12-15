@@ -60,6 +60,7 @@ export function CustomSelect({ value, onChange, options, ariaLabel, disabled = f
   const opts = normalizeOptions(options);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const typeaheadRef = useRef({ text: '', at: 0 });
   const buttonRef = useRef(null);
   const listRef = useRef(null);
   const listId = useId();
@@ -72,9 +73,13 @@ export function CustomSelect({ value, onChange, options, ariaLabel, disabled = f
   }, []);
   useOutsideClose(open, [buttonRef, listRef], useCallback(() => close(false), [close]));
 
+  const firstEnabled = fromEnd => {
+    const order = opts.map((_, index) => fromEnd ? opts.length - 1 - index : index);
+    return order.find(index => !opts[index].disabled) ?? 0;
+  };
   const openList = (startAt = selectedIndex >= 0 ? selectedIndex : 0) => {
     if (disabled || !opts.length) return;
-    setActive(startAt);
+    setActive(opts[startAt]?.disabled ? firstEnabled(startAt > 0) : startAt);
     setOpen(true);
     requestAnimationFrame(() => listRef.current?.focus());
   };
@@ -84,6 +89,10 @@ export function CustomSelect({ value, onChange, options, ariaLabel, disabled = f
     onChange(option.value);
     close(true);
   };
+  useEffect(() => {
+    if (open) listRef.current?.querySelector(`[id="${CSS.escape(`${listId}-${active}`)}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, listId]);
   const move = delta => setActive(current => {
     let next = current;
     for (let i = 0; i < opts.length; i += 1) {
@@ -113,20 +122,31 @@ export function CustomSelect({ value, onChange, options, ariaLabel, disabled = f
           onKeyDown={event => {
             if (event.key === 'ArrowDown') { event.preventDefault(); move(1); }
             else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
-            else if (event.key === 'Home') { event.preventDefault(); setActive(0); }
-            else if (event.key === 'End') { event.preventDefault(); setActive(opts.length - 1); }
+            else if (event.key === 'Home') { event.preventDefault(); setActive(firstEnabled(false)); }
+            else if (event.key === 'End') { event.preventDefault(); setActive(firstEnabled(true)); }
+            else if (event.key === 'PageDown') { event.preventDefault(); for (let i = 0; i < 5; i += 1) move(1); }
+            else if (event.key === 'PageUp') { event.preventDefault(); for (let i = 0; i < 5; i += 1) move(-1); }
             else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(active); }
-            else if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); close(true); }
-            else if (event.key.length === 1) {
-              const found = opts.findIndex(option => option.label.toLowerCase().startsWith(event.key.toLowerCase()));
-              if (found >= 0) setActive(found);
+            else if (event.key === 'Escape') { event.preventDefault(); close(true); }
+            else if (event.key === 'Tab') { close(true); }
+            else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+              const now = Date.now();
+              const buffer = now - typeaheadRef.current.at > 700 ? event.key : typeaheadRef.current.text + event.key;
+              typeaheadRef.current = { text: buffer, at: now };
+              const needle = buffer.toLowerCase();
+              const repeated = [...needle].every(char => char === needle[0]);
+              const start = repeated && needle.length > 1 ? active + 1 : 0;
+              const order = opts.map((_, index) => (start + index) % opts.length);
+              const found = order.find(index => !opts[index].disabled
+                && opts[index].label.toLowerCase().startsWith(repeated ? needle[0] : needle));
+              if (found !== undefined) setActive(found);
             }
           }}>
           {opts.map((option, index) => (
             <div key={`${String(option.value)}-${index}`} id={`${listId}-${index}`} role="option"
               aria-selected={index === selectedIndex} aria-disabled={option.disabled || undefined}
               className={`customOption ${index === active ? 'active' : ''} ${index === selectedIndex ? 'selected' : ''} ${option.disabled ? 'disabled' : ''}`}
-              onMouseEnter={() => setActive(index)}
+              onMouseEnter={() => { if (!option.disabled) setActive(index); }}
               onClick={() => choose(index)}>
               <span>{option.label}</span>
               {index === selectedIndex && <span className="customOptionCheck" aria-hidden="true">✓</span>}
@@ -159,21 +179,52 @@ export function CustomCheckbox({ checked, onChange, label, ariaLabel, disabled =
 const decimalsOf = step => (String(step).split('.')[1] || '').length;
 
 export function CustomNumber({ value, onChange, min, max, step = 1, ariaLabel, disabled = false, className = '' }) {
-  const bump = delta => {
-    const current = Number(value);
-    const base = Number.isFinite(current) ? current : (min ?? 0);
-    let next = base + delta * step;
+  const [text, setText] = useState(null);
+  const clamp = number => {
+    let next = number;
     if (min !== undefined) next = Math.max(min, next);
     if (max !== undefined) next = Math.min(max, next);
-    onChange(String(Number(next.toFixed(decimalsOf(step)))));
+    return Number(next.toFixed(decimalsOf(step)));
   };
+  const commit = raw => {
+    const parsed = Number(raw);
+    if (raw === '' || raw === '-' || !Number.isFinite(parsed)) { setText(null); return; }
+    onChange(String(clamp(parsed)));
+    setText(null);
+  };
+  const bump = delta => {
+    const current = Number(text ?? value);
+    const base = Number.isFinite(current) ? current : (min ?? 0);
+    setText(null);
+    onChange(String(clamp(base + delta * step)));
+  };
+  const numeric = Number(value);
   return (
     <span className={`customNumber ${className}`}>
-      <button type="button" aria-label={`Decrease ${ariaLabel || 'value'}`} disabled={disabled}
+      <button type="button" aria-label={`Decrease ${ariaLabel || 'value'}`}
+        disabled={disabled || (min !== undefined && numeric <= min)}
         onClick={() => bump(-1)}>−</button>
-      <input type="text" inputMode="decimal" value={value ?? ''} disabled={disabled} aria-label={ariaLabel}
-        onChange={event => onChange(event.target.value)} />
-      <button type="button" aria-label={`Increase ${ariaLabel || 'value'}`} disabled={disabled}
+      <input type="text" inputMode="decimal" value={text ?? value ?? ''} disabled={disabled} aria-label={ariaLabel}
+        onFocus={event => event.target.select()}
+        onChange={event => {
+          const next = event.target.value;
+          if (!/^-?\d*\.?\d*$/.test(next)) return;
+          setText(next);
+          const parsed = Number(next);
+          if (next !== '' && next !== '-' && next !== '.' && Number.isFinite(parsed)
+            && (min === undefined || parsed >= min) && (max === undefined || parsed <= max)) {
+            onChange(String(parsed));
+          }
+        }}
+        onBlur={event => commit(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'ArrowUp') { event.preventDefault(); bump(1); }
+          else if (event.key === 'ArrowDown') { event.preventDefault(); bump(-1); }
+          else if (event.key === 'Enter') { event.preventDefault(); commit(event.currentTarget.value); }
+          else if (event.key === 'Escape') { setText(null); }
+        }} />
+      <button type="button" aria-label={`Increase ${ariaLabel || 'value'}`}
+        disabled={disabled || (max !== undefined && numeric >= max)}
         onClick={() => bump(1)}>+</button>
     </span>
   );
@@ -188,7 +239,7 @@ export function CustomRange({ value, onChange, min = 0, max = 100, step = 1, lab
     const rect = trackRef.current.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     const raw = min + ratio * (max - min);
-    const snapped = Math.round(raw / step) * step;
+    const snapped = min + Math.round((raw - min) / step) * step;
     onChange(Number(Math.min(max, Math.max(min, snapped)).toFixed(decimalsOf(step))));
   };
   return (
@@ -257,7 +308,16 @@ function CalendarGrid({ value, onPick }) {
       <div className="customCalendarWeek" aria-hidden="true">
         {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(day => <span key={day}>{day}</span>)}
       </div>
-      <div className="customCalendarDays" role="grid" aria-label={`${MONTHS[month]} ${year}`}>
+      <div className="customCalendarDays" role="grid" aria-label={`${MONTHS[month]} ${year}`}
+        onKeyDown={event => {
+          const offsets = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 7, ArrowUp: -7 };
+          if (!(event.key in offsets)) return;
+          const buttons = [...event.currentTarget.querySelectorAll('button')];
+          const index = buttons.indexOf(document.activeElement);
+          if (index < 0) return;
+          event.preventDefault();
+          buttons[Math.max(0, Math.min(buttons.length - 1, index + offsets[event.key]))]?.focus();
+        }}>
         {cells.map((date, index) => date === null
           ? <span key={`empty-${index}`} />
           : <button type="button" key={toDateValue(date)}
@@ -270,29 +330,48 @@ function CalendarGrid({ value, onPick }) {
   );
 }
 
+function TimeField({ label, current, max, onSet }) {
+  const [text, setText] = useState(null);
+  const commit = raw => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    if (digits) onSet(Math.min(max, Number(digits)));
+    setText(null);
+  };
+  return (
+    <input type="text" inputMode="numeric" aria-label={label} value={text ?? pad(current)}
+      onFocus={event => event.target.select()}
+      onChange={event => {
+        const digits = event.target.value.replace(/\D/g, '').slice(0, 2);
+        setText(digits);
+        if (digits.length === 2) onSet(Math.min(max, Number(digits)));
+      }}
+      onBlur={event => commit(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === 'Enter') { event.preventDefault(); commit(event.currentTarget.value); }
+        else if (event.key === 'Escape') setText(null);
+      }} />
+  );
+}
+
 function TimeColumns({ value, onChange }) {
   const [hourText = '00', minuteText = '00'] = String(value || '00:00').split(':');
   const hour = Math.min(23, Math.max(0, Number(hourText) || 0));
   const minute = Math.min(59, Math.max(0, Number(minuteText) || 0));
   const set = (nextHour, nextMinute) =>
     onChange(`${pad((nextHour + 24) % 24)}:${pad((nextMinute + 60) % 60)}`);
-  const column = (label, current, step, apply) => (
+  const column = (label, current, step, max, apply, setAbsolute) => (
     <div className="customTimeColumn">
       <span>{label}</span>
       <button type="button" aria-label={`Increase ${label}`} onClick={() => apply(step)}><Chevron direction="up" /></button>
-      <input type="text" inputMode="numeric" aria-label={label} value={pad(current)}
-        onChange={event => {
-          const typed = Number(event.target.value.replace(/\D/g, '').slice(0, 2));
-          if (Number.isFinite(typed)) apply(typed - current, true);
-        }} />
+      <TimeField label={label} current={current} max={max} onSet={setAbsolute} />
       <button type="button" aria-label={`Decrease ${label}`} onClick={() => apply(-step)}><Chevron /></button>
     </div>
   );
   return (
     <div className="customTime">
-      {column('Hour', hour, 1, delta => set(hour + delta, minute))}
+      {column('Hour', hour, 1, 23, delta => set(hour + delta, minute), next => set(next, minute))}
       <strong className="customTimeColon">:</strong>
-      {column('Minute', minute, 5, delta => set(hour, minute + delta))}
+      {column('Minute', minute, 5, 59, delta => set(hour, minute + delta), next => set(hour, next))}
       <div className="customTimeQuick">
         {[0, 15, 30, 45].map(quick => (
           <button type="button" key={quick} className={minute === quick ? 'selected' : ''}
@@ -313,10 +392,16 @@ function PickerShell({ display, ariaLabel, disabled, children, width = 280 }) {
     if (focusBack) buttonRef.current?.focus();
   }, []);
   useOutsideClose(open, [buttonRef, panelRef], useCallback(() => close(false), [close]));
+  useEffect(() => {
+    if (!open || !style) return;
+    const panel = panelRef.current;
+    (panel?.querySelector('button.selected, button.today, input, button'))?.focus();
+  }, [open, Boolean(style)]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <span className="customPicker">
       <button type="button" ref={buttonRef} className="customSelectButton" disabled={disabled}
         aria-haspopup="dialog" aria-expanded={open} aria-label={ariaLabel}
+        onKeyDown={event => { if (event.key === 'Escape' && open) { event.preventDefault(); close(true); } }}
         onClick={() => setOpen(current => !current)}>
         <span className={display ? '' : 'customPlaceholder'}>{display || 'Select'}</span>
         <Chevron open={open} />
@@ -384,10 +469,15 @@ export function CustomDateTime({ value, onChange, ariaLabel, disabled = false })
   );
 }
 
-export function CustomFile({ accept, multiple = false, onFiles, buttonText = 'Choose file', ariaLabel, disabled = false, resetKey }) {
+// Interface only: shows the selected file name/size; the backend decides
+// whether a file type/size is acceptable.
+export function CustomFile({ multiple = false, onFiles, onClear, buttonText = 'Choose file', ariaLabel, disabled = false, resetKey }) {
   const inputRef = useRef(null);
   const [names, setNames] = useState([]);
-  useEffect(() => { if (resetKey === 0) setNames([]); }, [resetKey]);
+  const resetRef = useRef(resetKey);
+  useEffect(() => {
+    if (resetRef.current !== resetKey) { resetRef.current = resetKey; setNames([]); }
+  }, [resetKey]);
   return (
     <span className="customFile">
       <button type="button" className="secondary customFileButton" disabled={disabled}
@@ -401,14 +491,14 @@ export function CustomFile({ accept, multiple = false, onFiles, buttonText = 'Ch
       <span className="customFileName">{names.length ? names.join(', ') : 'No file chosen'}</span>
       {names.length > 0 && (
         <button type="button" className="customFileClear" aria-label="Clear chosen file"
-          onClick={() => { setNames([]); if (inputRef.current) inputRef.current.value = ''; }}>×</button>
+          onClick={() => { setNames([]); if (inputRef.current) inputRef.current.value = ''; onClear?.(); }}>×</button>
       )}
       {/* Hidden mechanism only; the visible picker above is fully custom. */}
-      <input ref={inputRef} type="file" accept={accept} multiple={multiple} hidden tabIndex={-1}
+      <input ref={inputRef} type="file" multiple={multiple} hidden tabIndex={-1}
         aria-hidden="true"
         onChange={event => {
           const files = [...event.target.files];
-          setNames(files.map(file => file.name));
+          setNames(files.map(file => `${file.name} (${file.size} bytes)`));
           if (files.length) onFiles(files);
           event.target.value = '';
         }} />
@@ -433,6 +523,7 @@ export function CustomAccordion({ title, children, defaultOpen = false, classNam
 
 // ---- Custom confirm / prompt dialogs (replace native confirm/prompt) ----
 let dialogListener = null;
+const dialogQueue = [];
 const askDialog = request => new Promise(resolve => {
   if (!dialogListener) { resolve(request.kind === 'prompt' ? null : false); return; }
   dialogListener({ ...request, resolve });
@@ -447,8 +538,17 @@ export function DialogHost() {
   const [text, setText] = useState('');
   const cancelRef = useRef(null);
   const inputRef = useRef(null);
+  const dialogRef = useRef(null);
+  const returnFocusRef = useRef(null);
+  const requestRef = useRef(null);
   useEffect(() => {
-    dialogListener = next => { setText(''); setRequest(next); };
+    dialogListener = next => {
+      if (requestRef.current) { dialogQueue.push(next); return; }
+      returnFocusRef.current = document.activeElement;
+      requestRef.current = next;
+      setText('');
+      setRequest(next);
+    };
     return () => { dialogListener = null; };
   }, []);
   useEffect(() => {
@@ -456,15 +556,31 @@ export function DialogHost() {
     (request.kind === 'prompt' ? inputRef : cancelRef).current?.focus();
   }, [request]);
   if (!request) return null;
-  const finish = result => { request.resolve(result); setRequest(null); };
+  const finish = result => {
+    request.resolve(result);
+    const next = dialogQueue.shift() || null;
+    requestRef.current = next;
+    setText('');
+    setRequest(next);
+    if (!next) returnFocusRef.current?.focus?.();
+  };
   const cancel = () => finish(request.kind === 'prompt' ? null : false);
   const accept = () => finish(request.kind === 'prompt' ? text : true);
   return createPortal(
     <div className="customDialogOverlay" onPointerDown={event => { if (event.target === event.currentTarget) cancel(); }}>
-      <div role="alertdialog" aria-modal="true" aria-label={request.message} className="customDialog"
+      <div ref={dialogRef} role="alertdialog" aria-modal="true" aria-label={request.message} className="customDialog"
         onKeyDown={event => {
           if (event.key === 'Escape') { event.preventDefault(); cancel(); }
-          if (event.key === 'Enter' && request.kind === 'prompt') { event.preventDefault(); accept(); }
+          else if (event.key === 'Enter' && request.kind === 'prompt') { event.preventDefault(); accept(); }
+          else if (event.key === 'Tab') {
+            const focusable = [...dialogRef.current.querySelectorAll('button, input')]
+              .filter(el => !el.disabled);
+            if (!focusable.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+          }
         }}>
         <p>{request.message}</p>
         {request.kind === 'prompt' && (

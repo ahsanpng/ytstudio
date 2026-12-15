@@ -1,0 +1,159 @@
+// Frontend smoke tests: interface-only invariants. No backend required.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const main = readFileSync(join(root, 'client/src/main.jsx'), 'utf8');
+const controls = readFileSync(join(root, 'client/src/controls.jsx'), 'utf8');
+const styles = readFileSync(join(root, 'client/src/styles.css'), 'utf8');
+const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const clientPkg = JSON.parse(readFileSync(join(root, 'client/package.json'), 'utf8'));
+
+test('no native select/checkbox/date/time/range/file controls or native dialogs', () => {
+  for (const src of [main, controls]) {
+    assert.doesNotMatch(src, /<select[\s>]/);
+    assert.doesNotMatch(src, /type=["'](checkbox|date|time|datetime-local|range)["']/);
+    // A file input may exist only hidden behind the custom file button.
+    for (const match of src.matchAll(/<input[^>]*type=["']file["'][^>]*>/g)) {
+      assert.match(match[0], /hidden/);
+    }
+    assert.doesNotMatch(src, /window\.(confirm|prompt|alert)\(/);
+  }
+});
+
+test('no Help Center, no top-bar search, idea system removed', () => {
+  assert.doesNotMatch(main, /Help Center/);
+  assert.doesNotMatch(main, /Idea Lab|starter ideas/i);
+});
+
+test('compact custom UI invariants: sticky header, no horizontal scroll', () => {
+  assert.match(styles, /position:\s*sticky/);
+  assert.match(styles, /overflow-x:\s*(hidden|clip)/);
+});
+
+test('frontend is interface-only: no scoring/similarity/schedule/CSV logic', () => {
+  for (const keyword of ['jaccard', 'zonedLocalToUtcIso', 'parseImport', 'wordsPerMinute ||', 'longestCopiedWords']) {
+    assert.ok(!main.includes(keyword), `business-logic keyword still present: ${keyword}`);
+  }
+  // Verdicts come from backend tool endpoints.
+  for (const endpoint of [
+    '/api/tools/metadata-score', '/api/tools/script-check',
+    '/api/tools/bulk-validate', '/api/tools/variations',
+    '/api/settings/defaults', '/api/copyright/test',
+    '/api/copyright/history', '/api/copyright/override',
+    '/api/videos/schedule-preview'
+  ]) {
+    assert.ok(main.includes(endpoint), `missing backend call: ${endpoint}`);
+  }
+});
+
+test('copyright + watch copy: topic only, original, checker is not clearance', () => {
+  assert.match(main, /topic only/i);
+  assert.match(main, /original video/i);
+  assert.match(main, /reduces risk; it is not clearance/i);
+});
+
+test('auth/session is backend cookie-only: no bearer token logic', () => {
+  assert.doesNotMatch(main, /Authorization/);
+  assert.doesNotMatch(main, /Bearer/);
+  assert.doesNotMatch(main, /TOKEN_KEY|readStoredToken|storeToken|clearStoredToken/);
+  assert.doesNotMatch(main, /sessionStorage/);
+  // Only localStorage use left is the sidebar collapsed interface preference.
+  const storageUses = main.match(/localStorage\.\w+\('[^']+'/g) || [];
+  assert.ok(storageUses.length > 0);
+  for (const use of storageUses) assert.match(use, /ytstudio-sidebar/);
+  // Cookie session: credentials included + backend mutation header + me check.
+  assert.match(main, /credentials: 'include'/);
+  assert.match(main, /'X-Requested-With': 'ytstudio'/);
+  assert.match(main, /\/api\/auth\/me/);
+  assert.match(main, /\/api\/auth\/login/);
+  assert.match(main, /\/api\/auth\/signup/);
+  assert.match(main, /\/api\/auth\/logout/);
+  assert.match(main, /SESSION_ENDED_MESSAGE/);
+  assert.match(main, /ToastNotice/);
+});
+
+test('no device backup: backup is backend export/import interface', () => {
+  for (const fn of ['readDeviceBackup', 'writeDeviceBackup', 'latestDeviceBackup',
+    'trimWorkspaceForStorage', 'workspaceFromDashboard', 'saveDeviceBackupNow',
+    'clearDeviceBackup', 'BACKUP_PREFIX']) {
+    assert.ok(!main.includes(fn), `device-backup logic still present: ${fn}`);
+  }
+  assert.match(main, /\/api\/workspace\/export/);
+  assert.match(main, /\/api\/workspace\/import/);
+  assert.match(main, /data is saved in the backend database/i);
+});
+
+test('media is backend-controlled: no direct blob upload or file verdicts', () => {
+  assert.doesNotMatch(main, /@vercel\/blob/);
+  assert.doesNotMatch(controls, /@vercel\/blob/);
+  assert.ok(!('@vercel/blob' in (clientPkg.dependencies || {})));
+  assert.match(main, /\/api\/media\/upload/);
+  assert.match(main, /upload-file/);
+  assert.match(main, /withCredentials = true/);
+  // No client-side file type/size verdicts.
+  assert.doesNotMatch(main, /256 \* 1024|file\.size >|accept=/);
+  assert.doesNotMatch(controls, /accept=\{/);
+});
+
+test('paste channel link: dashboard + watch entry, server-filtered grid', () => {
+  assert.match(main, /Paste channel link/i);
+  assert.match(main, /Load a channel/);
+  assert.match(main, /\/api\/channels\/load/);
+  assert.match(main, /\/api\/source-posts\?/);
+  assert.match(main, /sourceId/);
+  assert.match(main, /sort: channelSort/);
+  assert.match(main, /load-more/);
+  assert.match(main, /Loaded channel videos/);
+  assert.match(main, /Search loaded videos/);
+  assert.match(main, /Newest first/);
+  assert.match(main, /Oldest first/);
+  assert.match(main, /Most views/);
+  assert.match(main, /Platform \/ source filter/);
+  assert.match(main, /Refresh \/ check/);
+  assert.match(main, /Load more from channel/);
+  assert.match(main, /Create original AI video/);
+  assert.match(main, /sourcePostId: postItem\.id/);
+  // Entry rendered on both Dashboard (Home) and Watch Accounts (Watcher).
+  assert.ok((main.match(/<PasteChannelLink/g) || []).length >= 2);
+});
+
+test('repo is frontend-only: no server/api dirs, no backend deps', () => {
+  assert.equal(existsSync(join(root, 'server')), false);
+  assert.equal(existsSync(join(root, 'api')), false);
+  assert.deepEqual(pkg.workspaces, ['client']);
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+  for (const dep of ['express', 'mongoose', 'cors', '@vercel/blob', 'concurrently']) {
+    assert.ok(!(dep in deps), `backend dep still in root package.json: ${dep}`);
+    assert.ok(!(dep in { ...clientPkg.dependencies, ...clientPkg.devDependencies }),
+      `backend dep still in client/package.json: ${dep}`);
+  }
+});
+
+test('vercel.json: build, client/dist, /api proxy before SPA fallback, no cron', () => {
+  assert.equal(vercel.buildCommand, 'npm run build');
+  assert.equal(vercel.outputDirectory, 'client/dist');
+  assert.equal(vercel.crons, undefined);
+  assert.equal(vercel.rewrites[0].source, '/api/:path*');
+  assert.equal(vercel.rewrites[0].destination, 'https://ytstudio-indol.vercel.app/api/:path*');
+  assert.equal(vercel.rewrites[1].destination, '/index.html');
+});
+
+test('full auto: per-account toggle, backend queue progress, state pills', () => {
+  assert.match(main, /Full Auto: oldest video first\. AI creates a new original video from the topic and posts it on your schedule without asking each time\. Copyright and fact checks must pass; risky videos are held\./);
+  assert.match(main, /\/full-auto/);
+  assert.match(main, /\{ enabled: checked \}/);
+  assert.match(main, /\/queue/);
+  for (const key of ['loaded', 'queued', 'ai_done', 'copyright_checked', 'scheduled',
+    'posted', 'held', 'failed', 'needs_check']) {
+    assert.ok(main.includes(`counts.${key}`), `missing queue count: ${key}`);
+  }
+  assert.match(main, /Next video:/);
+  assert.match(main, /blockers/);
+  assert.match(main, /postItem\.state/);
+  assert.match(main, /<FullAuto/);
+});
