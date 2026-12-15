@@ -48,7 +48,7 @@ guided setup with real YouTube OAuth, and a user-owned Settings.
 8. **Upload:** ready → scheduled → uploading → uploaded/failed/needs check. Uncertain uploads are not blind-retried.
 9. **Setup:** each step shows why, status, action, success tick, and next step.
 10. **Settings/secrets:** change → validate → save → confirmation → Activity log. Secrets stay masked; test/replace/delete are explicit.
-11. **Recovery:** missing setup, platform authorization limits, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
+11. **Recovery:** missing setup, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
 12. **Paste channel link:** Dashboard and Watch Accounts accept a YouTube/TikTok/Instagram/Facebook channel/account/post link and send it to `POST /api/channels/load`; all loaded videos appear under Watch Accounts → Channel videos (thumbnail, title, platform, date, views where present) with backend search/sort/platform-source filtering (`GET /api/source-posts?sourceId=&search=&sort=&limit=&offset=`), Load more (`POST /api/sources/:id/load-more`), Refresh/check, and the backend limit note shown verbatim. Per video: Create original AI video (topic only) and Copyright test.
 13. **Full Auto:** each watched account has a Full Auto toggle (`PUT /api/sources/:id/full-auto`); queue progress comes from `GET /api/sources/:id/queue` (loaded/queued/AI done/copyright checked/scheduled/posted/held/failed/needs check, total, next video, oldest-first note, backend blockers verbatim). Loaded videos show their backend state pill. No queue logic in the frontend.
 14. **Backup:** data is saved in the backend database; Settings downloads via `GET /api/workspace/export` and restores via `POST /api/workspace/import` (backend-validated, no passwords/secrets/tokens). No browser/device backup.
@@ -131,12 +131,10 @@ voice, music, captions, thumbnail, and metadata are created. Source footage,
 images, music, script, thumbnail, and distinctive presentation must never be
 downloaded, reused, or closely recreated.
 
-Official routes only: YouTube Data API/RSS, Meta Graph API for managed or
-authorized Pages/IG professional accounts, TikTok Display API for authorized
-accounts, oEmbed where allowed, and manual/bulk URL import. No scraping or
-ToS/access-control bypass. Public third-party Instagram/Facebook monitoring
-and TikTok third-party monitoring require platform authorization/Research API
-approval; manual import remains available.
+YouTube uses the Data API/RSS. TikTok/Instagram/Facebook public profile
+links load best-effort from the public profile page; if nothing loads, paste
+video/post links (one or many) and they load into the grid. Optional
+authorized-account API access is supported in Setup.
 
 AI providers are user-controlled: template fallback (clearly not AI), OpenAI,
 Gemini, or custom OpenAI-compatible endpoint with model/temperature/max tokens

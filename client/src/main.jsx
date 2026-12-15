@@ -657,7 +657,7 @@ function nextJourney(data) {
 }
 // Prominent channel entry: the pasted link is sent to the backend as-is;
 // the backend identifies the platform/channel, loads its videos, and
-// returns any honest limit note, which is displayed verbatim.
+// returns a short note, which is displayed verbatim.
 function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
@@ -674,7 +674,7 @@ function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
       setNote(backendNote);
       setLimitedSource(result.needsVideoLinks || result.limited ? (result.source || null) : null);
       setToast(result.needsVideoLinks
-        ? 'Account saved. Paste its video links below to load them.'
+        ? 'Account saved.'
         : result.message || 'Channel loaded. See its videos in Watch Accounts.');
       setUrl('');
       onLoaded?.(result);
@@ -696,7 +696,7 @@ function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
       </form>
       {note && <div className="loginDemoNotice" role="note">{note}</div>}
       {limitedSource && <div className="bulkVideoLinks">
-        <label>Paste video links from this account (one per line, as many as you like)
+        <label>Paste video links to load videos.
           <textarea rows="5" value={videoLinks} onChange={e => setVideoLinks(e.target.value)}
             placeholder={'https://www.tiktok.com/@name/video/…\nhttps://www.tiktok.com/@name/video/…'} /></label>
         <button className="primary" disabled={loading || !videoLinks.trim()} onClick={async () => {
@@ -713,8 +713,8 @@ function PasteChannelLink({ post, setToast, onLoaded, compact = false }) {
             onLoaded?.({ source: limitedSource, note });
           } catch { /* backend error already shown verbatim */ }
           finally { setLoading(false); }
-        }}>Load these videos into the grid</button>
-        <small className="muted">No token needed — this works for someone else’s public account. Each loaded video can become a new original AI video (topic only).</small>
+        }}>Load videos</button>
+        <small className="muted">Each loaded video can become a new original AI video (topic only).</small>
       </div>}
     </section>
   );
@@ -2072,15 +2072,15 @@ function Watcher(props) {
   };
   const platformHelp = {
     youtube: 'Example: paste a channel link or channel ID starting with UC. Public channels can be checked automatically.',
-    instagram: 'Example: @creatorname. Someone else’s public account saves with no token; paste its post links to load them. Token is optional, only for your own authorized account.',
-    facebook: 'Example: a Page link. Someone else’s public Page saves with no token; paste its post links to load them. Token is optional, only for a Page you manage.',
-    tiktok: 'Example: @creatorname. Someone else’s public account saves with no token; paste its video links to load them. Token is optional, only for your own authorized account.'
+    instagram: 'Example: @creatorname.',
+    facebook: 'Example: a Page link.',
+    tiktok: 'Example: @creatorname.'
   };
   const platformCards = [
     ['youtube','YouTube','Channel link or UC… ID','Public channels: automatic check'],
-    ['tiktok','TikTok','@handle or profile link','Public account: no token, paste video links'],
-    ['instagram','Instagram','@handle or profile link','Public account: no token, paste post links'],
-    ['facebook','Facebook','Page link or Page ID','Public Page: no token, paste post links']
+    ['tiktok','TikTok','@handle or profile link','Paste a profile link'],
+    ['instagram','Instagram','@handle or profile link','Paste a profile link'],
+    ['facebook','Facebook','Page link or Page ID','Paste a Page link']
   ];
   const simpleStage = job => ['failed','needs_check'].includes(job.stage) || ['high','blocked'].includes(job.copyrightReport?.level) ? 'Blocked'
     : ['rendered','approval','scheduled','uploaded'].includes(job.stage) ? 'Ready to review'
@@ -2164,7 +2164,7 @@ function Watcher(props) {
         </article>}
         {tab === 'paste' && <article className="card">
           <h2>Paste a post link</h2>
-          <p className="muted">Paste TikTok, YouTube, Instagram, or Facebook post/video links — one or many, one per line. No token needed, even for someone else’s public account. We fetch the topic/details, then AI creates a new original video. Source media is not downloaded or reused.</p>
+          <p className="muted">Paste TikTok, YouTube, Instagram, or Facebook post/video links — one or many, one per line. AI creates a new original video from the topic. Source media is not downloaded or reused.</p>
           <label>Watched account (optional)<CustomSelect ariaLabel="Watched account (optional)" value={importSourceId}
             onChange={setImportSourceId}
             options={[{ value: '', label: 'No watched account' },
@@ -2552,8 +2552,8 @@ function SecretRow({ secret, post, put, act, setToast }) {
     MONGODB_URI:'Database connection. Needed so data does not reset.', TOKEN_ENCRYPTION_KEY:'Locks saved secrets and YouTube permission.',
     BLOB_READ_WRITE_TOKEN:'Lets the system store finished video files.', CRON_SECRET:'Protects the automatic timer endpoint.',
     YOUTUBE_API_KEY:'Helps check YouTube channels by handle and fetch details.', META_APP_ID:'Meta app ID for Facebook/Instagram access.',
-    META_APP_SECRET:'Private Meta app password.', META_ACCESS_TOKEN:'Optional. Only for a Facebook/Instagram account you manage. Not needed to watch someone else’s public account — paste post links instead.',
-    TIKTOK_CLIENT_KEY:'TikTok app ID.', TIKTOK_CLIENT_SECRET:'Private TikTok app password.', TIKTOK_ACCESS_TOKEN:'Optional. Only for your own authorized TikTok account. Not needed to watch someone else’s public account — paste video links instead.',
+    META_APP_SECRET:'Private Meta app password.', META_ACCESS_TOKEN:'Optional.',
+    TIKTOK_CLIENT_KEY:'TikTok app ID.', TIKTOK_CLIENT_SECRET:'Private TikTok app password.', TIKTOK_ACCESS_TOKEN:'Optional.',
     AI_API_KEY:'Private key for your chosen AI provider.', RENDER_WORKER_URL:'Address of the separate video-maker service.',
     RENDER_WORKER_SECRET:'Password shared with the video-maker service.', COPYRIGHT_PROVIDER_URL:'Optional external fingerprint-check service.',
     COPYRIGHT_PROVIDER_API_KEY:'Private key for the optional copyright provider.'
@@ -2797,11 +2797,11 @@ function Setup(props) {
       </section>
 
       <section className="card">
-        <h2>Watch Accounts platform limits</h2>
+        <h2>Watch Accounts</h2>
         <div className="grid2">
           <div><h3>YouTube</h3><p className="muted">Channel ID uses RSS fallback. Handle lookup, duration, and statistics need YOUTUBE_API_KEY.</p></div>
-          <div><h3>Instagram + Facebook</h3><p className="muted">No token needed to save someone else’s public account. Paste its post links (one or many) and they load into the grid. META_ACCESS_TOKEN is optional and only auto-checks a Page/IG account you manage.</p></div>
-          <div><h3>TikTok</h3><p className="muted">No token needed to save someone else’s public account. TikTok does not allow listing another person’s videos via its official API without Research API approval, so paste video links (one or many) and they load into the grid. TIKTOK_ACCESS_TOKEN is optional and only auto-checks your own authorized account.</p></div>
+          <div><h3>Instagram + Facebook</h3><p className="muted">Paste a profile link, or paste post links to load posts.</p></div>
+          <div><h3>TikTok</h3><p className="muted">Paste a profile link, or paste video links to load videos.</p></div>
           <div><h3>AI + render</h3><p className="muted">Choose OpenAI, Gemini, or custom provider in Control and save AI_API_KEY here. Render worker receives the production package and returns an MP4 URL.</p></div>
           <div><h3>Third-party transformation rule</h3><p className="muted">Other creators’ posts are topic inspiration only. Create a new angle and original script/visuals/voice/music/captions/metadata. Never reuse or closely recreate their footage, images, music, script, thumbnail, or presentation.</p></div>
           <div><h3>Copyright provider</h3><p className="muted">Optional COPYRIGHT_PROVIDER_URL (set on the backend) receives the candidate/source/assets/report and returns score/findings. Without it, backend checks run and the UI says external fingerprint/Content ID check is not configured. The checker reduces risk; it is not clearance.</p></div>

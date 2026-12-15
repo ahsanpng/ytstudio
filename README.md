@@ -57,7 +57,7 @@ due approved videos automatically when channel, test, and storage are ready.
 8. **Upload:** ready → scheduled → uploading → uploaded/failed/needs check. Uncertain uploads are not blind-retried.
 9. **Setup:** each step shows why, status, action, success tick, and next step.
 10. **Settings/secrets:** change → validate → save → confirmation → Activity log. Secrets stay masked; test/replace/delete are explicit.
-11. **Recovery:** missing setup, platform authorization limits, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
+11. **Recovery:** missing setup, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
 
 ## Architecture (frontend/backend split)
 
@@ -186,24 +186,17 @@ and inspiration only**:
 Add TikTok, YouTube, Instagram, or Facebook sources with handle, account ID,
 profile URL, interval, filters, max posts, auto-create, and auto-approve
 (default off). Manual single/bulk post URL import works for all four
-platforms and is the fallback when account monitoring needs authorization.
-Only official API/RSS/oEmbed routes are used; there is no scraping or
-access-control bypass.
+platforms. Public TikTok/Instagram/Facebook profile links load best-effort
+from the public profile page; paste video/post links if nothing loads.
 
-### Platform setup and limits
+### Platform setup
 
 - **YouTube:** a channel ID (`UC...`) can use the public RSS feed fallback.
   Handle resolution, duration, and statistics need `YOUTUBE_API_KEY` from a
   Google Cloud project with YouTube Data API v3 enabled.
-- **Instagram/Facebook:** Meta Graph API checks Instagram professional
-  accounts and Facebook Pages you manage/authorize with `META_ACCESS_TOKEN`
-  (plus `META_APP_ID`/`META_APP_SECRET` for oEmbed where allowed). Public
-  third-party accounts cannot be monitored without authorization/API access;
-  use manual URL import.
-- **TikTok:** Display API/Login Kit checks an authorized account with
-  `TIKTOK_ACCESS_TOKEN` (client key/secret are stored for setup). Third-party
-  account monitoring needs TikTok Research API approval; use manual URL
-  import/oEmbed where allowed.
+- **Instagram/Facebook/TikTok:** paste a public profile link and videos/posts
+  load best-effort; if nothing loads, paste video/post links to load them.
+  Optional authorized-account API keys can be saved in Setup.
 - Fetched posts are normalized and deduplicated per user by platform +
   external ID/URL. Check-now, check-all, filters, max posts, pause, interval,
   error recording, and exponential backoff are supported. Cron checks due
