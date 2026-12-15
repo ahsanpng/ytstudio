@@ -19,6 +19,17 @@ guided setup with real YouTube OAuth, and a user-owned Settings.
 - **Settings:** channel/upload defaults, AI creation, copyright safety, automation, and account.
 - **More tools:** optional Idea finder, Script editor, Production board, local numbers, and Activity. Starter ideas are pre-loaded topics, not live trends or fetched account posts; template variations are labelled “Template, not AI”.
 
+## Interface rules
+
+- Compact creator-studio density: small login card, slim collapsible navigation,
+  small cards, no Help Center, and no top-bar search.
+- Every control is custom-built (`client/src/controls.jsx`): dropdowns,
+  checkboxes/toggles, number steppers, range sliders, date/time pickers, file
+  picker, accordions, scrollbars, and confirm/prompt dialogs. No browser-native
+  dropdowns, arrows, range bars, checkboxes, or date/time pickers are shown.
+- Toasts auto-close (4s success, 7s errors) with a visible countdown timeline
+  and pause on hover/focus.
+
 ## Activity-flow map
 
 1. **Onboarding:** signup → Setup checklist → Watch another account or paste post → Create → Review → Schedule.
@@ -32,6 +43,7 @@ guided setup with real YouTube OAuth, and a user-owned Settings.
 9. **Setup:** each step shows why, status, action, success tick, and next step.
 10. **Settings/secrets:** change → validate → save → confirmation → Activity log. Secrets stay masked; test/replace/delete are explicit.
 11. **Recovery:** missing setup, platform authorization limits, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
+12. **Device backup:** the signed-in workspace is snapshotted to browser local storage (keyed by email, no passwords/secrets/tokens). In demo mode, if a server reset makes login report the account missing, signing in with the same email/password recreates the account and auto-restores the snapshot; Settings can download, restore from file, or clear the device backup. Same-browser protection only — MongoDB remains required for permanent multi-device storage.
 
 ## Architecture
 
@@ -41,7 +53,7 @@ guided setup with real YouTube OAuth, and a user-owned Settings.
   calendar, settings import/export/reset, secrets, YouTube OAuth, upload,
   auto-check, cron.
 - React/Vite: warm editorial UI, bento layouts, kanban, phone preview,
-  command palette (Ctrl K), mobile bottom navigation, 30-second refresh.
+  mobile bottom navigation, 30-second refresh.
 - Vercel: static client + `api/index.js` serverless API + daily cron.
 
 ## Auth and isolation

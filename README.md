@@ -93,6 +93,16 @@ scheduler sending `Authorization: Bearer CRON_SECRET`.
   Vercel env. Without them, data/secrets are temporary demo data. A MongoDB
   URI saved in the UI still needs the same value in Vercel env + redeploy to
   become the live database.
+- Device backup safety net: while signed in, the workspace (settings, videos,
+  ideas, watched accounts/posts, AI jobs, copyright reports, activity) is
+  backed up to this browser's local storage, keyed by account email. If the
+  demo server resets and login reports the account missing, signing in with
+  the same email/password recreates the account and restores the workspace.
+  Settings also offers backup download, restore from file, and clear device
+  backup. Backups never include passwords, secrets, API keys, session data, or
+  YouTube tokens, and restore resets channel verification/test status. This
+  protects same-browser use only; MongoDB is still required for permanent,
+  multi-device storage and real automation.
 - Uploads stay gated: approved exact video + connected channel + private
   test passed + durable file (Blob or HTTPS URL). Uncertain results become
   `needs_check` and are never blind-retried.

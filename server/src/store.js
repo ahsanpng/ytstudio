@@ -136,6 +136,20 @@ export class MemoryStore {
     const data = this.tenant(ownerId);
     data.aiJobs = (data.aiJobs || []).filter(item => item.id !== id);
   }
+  async replaceWorkspace(ownerId, workspace) {
+    const data = this.tenant(ownerId);
+    // Keep channel connection and secrets; a backup never replaces them.
+    this.tenants.set(ownerId, {
+      ...data,
+      settings: { ...structuredClone(workspace.settings), ownerId },
+      videos: structuredClone(workspace.videos),
+      pipeline: structuredClone(workspace.pipeline),
+      sources: structuredClone(workspace.sources),
+      sourcePosts: structuredClone(workspace.sourcePosts),
+      aiJobs: structuredClone(workspace.aiJobs),
+      events: structuredClone(workspace.events)
+    });
+  }
   async claimVideo(ownerId, videoId, claimId) {
     const video = this.tenant(ownerId).videos.find(item => item.id === videoId);
     if (!video || video.youtubeId || !['approved', 'scheduled'].includes(video.status)) return null;
@@ -249,6 +263,27 @@ export class MongoStore {
       { new: true, upsert: true, runValidators: true }));
   }
   async deleteAiJob(ownerId, id) { await AiJob.deleteOne({ _id: id, ownerId }); }
+  async replaceWorkspace(ownerId, workspace) {
+    const insert = async (Model, records) => {
+      if (!records.length) return;
+      await Model.insertMany(records.map(({ id, ...record }) => ({ _id: id, ...record, ownerId })));
+    };
+    // Replace only this owner's workspace; connection and secrets are untouched.
+    await Promise.all([
+      Video.deleteMany({ ownerId }), PipelineItem.deleteMany({ ownerId }),
+      Event.deleteMany({ ownerId }), SourceAccount.deleteMany({ ownerId }),
+      SourcePost.deleteMany({ ownerId }), AiJob.deleteMany({ ownerId })
+    ]);
+    const { id: _settingsId, ...settings } = workspace.settings;
+    await Settings.findByIdAndUpdate(`settings:${ownerId}`, { ...settings, ownerId },
+      { upsert: true, runValidators: true });
+    await insert(Video, workspace.videos);
+    await insert(PipelineItem, workspace.pipeline);
+    await insert(SourceAccount, workspace.sources);
+    await insert(SourcePost, workspace.sourcePosts);
+    await insert(AiJob, workspace.aiJobs);
+    await insert(Event, workspace.events);
+  }
   async claimVideo(ownerId, videoId, claimId) {
     return plain(await Video.findOneAndUpdate(
       { _id: videoId, ownerId, status: { $in: ['approved', 'scheduled'] }, youtubeId: { $in: [null, undefined] } },

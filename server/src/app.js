@@ -22,12 +22,17 @@ import {
 import {
   analyzeCopyright, copyrightGate, defaultCopyrightAssets, runExternalCopyrightCheck
 } from './copyright.js';
+import { buildWorkspaceExport, prepareWorkspaceImport } from './workspace.js';
 
 const id = prefix => `${prefix}-${crypto.randomUUID()}`;
 const now = () => new Date().toISOString();
 const route = handler => async (req, res) => {
   try { await handler(req, res); }
-  catch (error) { res.status(error.status || 400).json({ ok: false, error: error.message }); }
+  catch (error) {
+    res.status(error.status || 400).json({
+      ok: false, error: error.message, ...(error.code ? { code: error.code } : {})
+    });
+  }
 };
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const cleanChecklist = (input = {}, base = {}) => Object.fromEntries(
@@ -46,7 +51,7 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const app = express();
   app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }));
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '5mb' })); // Workspace backups can exceed 1 MB.
 
   // --- User accounts (no admin role) ---
   const hashPassword = password => new Promise((resolve, reject) => {
@@ -64,8 +69,10 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
   });
   const publicUser = user => user ? { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt } : null;
   const sessionCookie = (req, token, maxAge) => {
-    const secure = env.VERCEL || req.protocol === 'https';
-    return `ytstudio_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+    const forwarded = String(req.get?.('x-forwarded-proto') || '').split(',')[0].trim();
+    const secure = Boolean(env.VERCEL) || req.protocol === 'https' || forwarded === 'https';
+    const expires = new Date(Date.now() + maxAge * 1000).toUTCString();
+    return `ytstudio_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}; Expires=${expires}${secure ? '; Secure' : ''}`;
   };
   const readCookie = req => Object.fromEntries(String(req.headers.cookie || '').split(';')
     .map(part => part.trim().split('=').map(decodeURIComponent)).filter(part => part[0]));
@@ -101,7 +108,8 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
     saveSourcePost: post => baseStore.saveSourcePost(ownerId, post),
     deleteSourcePost: postId => baseStore.deleteSourcePost(ownerId, postId),
     saveAiJob: job => baseStore.saveAiJob(ownerId, job),
-    deleteAiJob: jobId => baseStore.deleteAiJob(ownerId, jobId)
+    deleteAiJob: jobId => baseStore.deleteAiJob(ownerId, jobId),
+    replaceWorkspace: workspace => baseStore.replaceWorkspace(ownerId, workspace)
   });
 
   // --- Write-only secrets, encrypted at rest ---
@@ -416,6 +424,12 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
   app.post('/api/auth/login', route(async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     const user = await baseStore.findUserByEmail(email);
+    if (!user && !env.MONGODB_URI) {
+      throw Object.assign(
+        fail('Account not found. Demo mode accounts are temporary and may have reset because the database is not connected. Create the account again, then connect MongoDB in Setup.', 401),
+        { code: 'ACCOUNT_NOT_FOUND_DEMO' }
+      );
+    }
     if (!user || !(await verifyPassword(String(req.body.password || ''), user.passwordHash))) {
       throw fail('Email or password is incorrect.', 401);
     }
@@ -458,13 +472,37 @@ export function createApp(baseStore = new MemoryStore(), options = {}) {
     res.json({ ok: true, deleted: true });
   }));
   app.get('/api/auth/export', route(async (req, res) => {
-    const data = await dashboard(req);
-    const { youtubeConnection, system, ...safe } = data;
+    const exported = buildWorkspaceExport(await req.store.dashboard(), req.user, now());
     res.json({
-      ok: true, exportedAt: now(), user: publicUser(req.user),
-      videos: safe.videos, pipeline: safe.pipeline, settings: safe.settings, events: safe.events,
-      sources: safe.sources || [], sourcePosts: safe.sourcePosts || [], aiJobs: safe.aiJobs || [],
-      note: 'Secrets and tokens are never included in exports.'
+      ...exported,
+      // Legacy top-level fields for older downloads and tools.
+      videos: exported.workspace.videos, pipeline: exported.workspace.pipeline,
+      settings: exported.workspace.settings, events: exported.workspace.events,
+      sources: exported.workspace.sources, sourcePosts: exported.workspace.sourcePosts,
+      aiJobs: exported.workspace.aiJobs
+    });
+  }));
+  app.get('/api/workspace/export', route(async (req, res) => {
+    res.json(buildWorkspaceExport(await req.store.dashboard(), req.user, now()));
+  }));
+  app.post('/api/workspace/import', route(async (req, res) => {
+    const prepared = prepareWorkspaceImport(req.body, req.user.id);
+    const settings = prepared.workspace.settings;
+    // Repair a few settings instead of rejecting an otherwise valid backup.
+    if (!/^\d{2}:\d{2}$/.test(settings.dailyTime)) settings.dailyTime = DEFAULT_SETTINGS.dailyTime;
+    try { new Intl.DateTimeFormat('en-US', { timeZone: settings.timezone }); }
+    catch { settings.timezone = DEFAULT_SETTINGS.timezone; }
+    if (!['public', 'unlisted', 'private'].includes(settings.defaultPrivacy)) settings.defaultPrivacy = 'private';
+    if (!['manual', 'safe_auto'].includes(settings.retryPolicy)) settings.retryPolicy = 'manual';
+    if (!['template', 'openai', 'gemini', 'custom'].includes(settings.aiProvider)) settings.aiProvider = 'template';
+    validateSettings(settings);
+    await req.store.replaceWorkspace(prepared.workspace);
+    await event(req, null, 'workspace_restored',
+      `Workspace restored: ${prepared.counts.videos} videos, ${prepared.counts.pipeline} ideas, ` +
+      `${prepared.counts.sources} watched accounts. Channel verification and test status were reset.`);
+    res.json({
+      ok: true, restored: true, counts: prepared.counts, skipped: prepared.skipped,
+      note: 'Secrets, passwords, and YouTube tokens were not imported. Reconnect YouTube and rerun the private test before automation.'
     });
   }));
 

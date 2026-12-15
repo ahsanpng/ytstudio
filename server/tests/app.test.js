@@ -188,6 +188,12 @@ test('signup login logout and protected routes', async () => {
     }).then(res => res.json());
     assert.ok(signup.token);
     assert.equal(signup.user.passwordHash, undefined);
+    const missing = await fetch(`${base}/api/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'missing@example.com', password: 'password-123' })
+    });
+    assert.equal(missing.status, 401);
+    assert.match((await missing.json()).error, /Demo mode accounts are temporary/);
     const wrong = await fetch(`${base}/api/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'a@example.com', password: 'wrong-password' })
@@ -660,4 +666,139 @@ test('copyright report persistence, provider webhook, override audit, and isolat
     }).then(r => r.json());
     assert.ok(!dashboard.videos.some(video => video.id === videoId));
   }, { fetchImpl });
+});
+
+test('workspace export strips secrets and import restores into another owner safely', async () => {
+  const server = createApp(new MemoryStore()).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const signup = async email => fetch(`${base}/api/auth/signup`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: email, email, password: 'password-123' })
+  }).then(r => r.json());
+  try {
+    const a = await signup('backup-a@example.com');
+    const b = await signup('backup-b@example.com');
+    const authA = { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' };
+    const authB = { Authorization: `Bearer ${b.token}`, 'Content-Type': 'application/json' };
+    await fetch(`${base}/api/secrets/AI_API_KEY`, {
+      method: 'PUT', headers: authA,
+      body: JSON.stringify({ value: 'ai-secret-value-9999', confirm: true })
+    });
+    await fetch(`${base}/api/videos`, {
+      method: 'POST', headers: authA,
+      body: JSON.stringify({
+        title: 'Backup Restore Marker Video', description: '#Shorts',
+        tags: ['shorts'], privacy: 'private', script: 'Original script.'
+      })
+    });
+    await fetch(`${base}/api/settings`, {
+      method: 'PUT', headers: authA, body: JSON.stringify({ dailyTime: '20:30', postsPerDay: 2 })
+    });
+
+    const exported = await fetch(`${base}/api/workspace/export`, { headers: authA }).then(r => r.json());
+    const exportedText = JSON.stringify(exported);
+    assert.equal(exported.version, 1);
+    assert.ok(exported.workspace.videos.some(v => v.title === 'Backup Restore Marker Video'));
+    assert.ok(Array.isArray(exported.workspace.copyrightReports));
+    for (const forbidden of ['ai-secret-value-9999', 'passwordHash', 'encryptedRefreshToken', 'appSecrets']) {
+      assert.ok(!exportedText.includes(forbidden), `export leaked ${forbidden}`);
+    }
+
+    // Crafted secret fields in a backup file must be stripped on import.
+    exported.workspace.settings.password = 'crafted-password';
+    exported.workspace.settings.channelId = 'UC-crafted';
+    exported.workspace.settings.connectionStatus = 'verified';
+    exported.workspace.settings.channelConfirmed = true;
+    exported.workspace.settings.testUploadStatus = 'passed';
+    exported.workspace.videos[0].refreshToken = 'crafted-refresh-token';
+    exported.workspace.videos[0].apiKey = 'crafted-api-key';
+
+    const imported = await fetch(`${base}/api/workspace/import`, {
+      method: 'POST', headers: authB, body: JSON.stringify(exported)
+    }).then(r => r.json());
+    assert.equal(imported.restored, true);
+    assert.equal(imported.counts.videos, exported.workspace.videos.length);
+
+    const dashB = await fetch(`${base}/api/dashboard`, { headers: authB }).then(r => r.json());
+    const marker = dashB.videos.find(v => v.title === 'Backup Restore Marker Video');
+    assert.ok(marker);
+    assert.notEqual(marker.id, exported.workspace.videos.find(v => v.title === marker.title).id);
+    assert.equal(marker.ownerId, b.user.id);
+    assert.equal(marker.refreshToken, undefined);
+    assert.equal(marker.apiKey, undefined);
+    assert.equal(dashB.settings.dailyTime, '20:30');
+    assert.equal(dashB.settings.password, undefined);
+    assert.equal(dashB.settings.channelConfirmed, false);
+    assert.equal(dashB.settings.testUploadStatus, 'not_done');
+    assert.notEqual(dashB.settings.connectionStatus, 'verified');
+    assert.ok(dashB.events.some(e => e.event === 'workspace_restored'));
+    // Pipeline references point at remapped video IDs, not the old owner's.
+    const linked = dashB.pipeline.find(item => item.videoId);
+    assert.ok(dashB.videos.some(v => v.id === linked.videoId));
+
+    // Re-importing the same backup replaces, never duplicates.
+    await fetch(`${base}/api/workspace/import`, {
+      method: 'POST', headers: authB, body: JSON.stringify(exported)
+    });
+    const dashAgain = await fetch(`${base}/api/dashboard`, { headers: authB }).then(r => r.json());
+    assert.equal(dashAgain.videos.length, dashB.videos.length);
+    assert.equal(dashAgain.pipeline.length, dashB.pipeline.length);
+
+    // Owner A is untouched by B's restore.
+    const dashA = await fetch(`${base}/api/dashboard`, { headers: authA }).then(r => r.json());
+    assert.equal(dashA.settings.dailyTime, '20:30');
+    assert.ok(dashA.videos.some(v => v.title === 'Backup Restore Marker Video'));
+
+    const invalid = await fetch(`${base}/api/workspace/import`, {
+      method: 'POST', headers: authB, body: JSON.stringify({ workspace: { videos: 'nope' } })
+    });
+    assert.equal(invalid.status, 400);
+    const unauthenticated = await fetch(`${base}/api/workspace/export`);
+    assert.equal(unauthenticated.status, 401);
+  } finally { server.close(); }
+});
+
+test('simulated demo reset: recreated account restores workspace from backup', async () => {
+  const first = createApp(new MemoryStore()).listen(0);
+  const firstBase = `http://127.0.0.1:${first.address().port}`;
+  let exported;
+  try {
+    const signup = await fetch(`${firstBase}/api/auth/signup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Reset Creator', email: 'reset@example.com', password: 'password-123' })
+    }).then(r => r.json());
+    const auth = { Authorization: `Bearer ${signup.token}`, 'Content-Type': 'application/json' };
+    await fetch(`${firstBase}/api/pipeline`, {
+      method: 'POST', headers: auth,
+      body: JSON.stringify({ title: 'Why Does Ice Float?', hook: 'Ice is less dense than water.', category: 'Science', format: 'Why?' })
+    });
+    exported = await fetch(`${firstBase}/api/workspace/export`, { headers: auth }).then(r => r.json());
+  } finally { first.close(); }
+
+  // Fresh memory store simulates the serverless demo reset.
+  const second = createApp(new MemoryStore()).listen(0);
+  const secondBase = `http://127.0.0.1:${second.address().port}`;
+  try {
+    const health = await fetch(`${secondBase}/api/health`).then(r => r.json());
+    assert.equal(health.system.demoMode, true);
+    const login = await fetch(`${secondBase}/api/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'reset@example.com', password: 'password-123' })
+    });
+    assert.equal(login.status, 401);
+    assert.equal((await login.json()).code, 'ACCOUNT_NOT_FOUND_DEMO');
+
+    const recreated = await fetch(`${secondBase}/api/auth/signup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Reset Creator', email: 'reset@example.com', password: 'password-123' })
+    }).then(r => r.json());
+    const auth = { Authorization: `Bearer ${recreated.token}`, 'Content-Type': 'application/json' };
+    const imported = await fetch(`${secondBase}/api/workspace/import`, {
+      method: 'POST', headers: auth, body: JSON.stringify(exported)
+    }).then(r => r.json());
+    assert.equal(imported.restored, true);
+    const dashboard = await fetch(`${secondBase}/api/dashboard`, { headers: auth }).then(r => r.json());
+    assert.ok(dashboard.pipeline.some(item => item.title === 'Why Does Ice Float?'));
+    assert.equal(dashboard.pipeline.length, exported.workspace.pipeline.length);
+  } finally { second.close(); }
 });
