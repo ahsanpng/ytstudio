@@ -1,283 +1,34 @@
-# Shorts Factory
+# Shorts Factory (new system)
 
-English-only creator operating system for a faceless History + Science
-Facts Shorts channel. **This repo is the frontend interface only** — all
-business logic (auth/session, database, media storage/validation, secrets,
-settings, scheduling, copyright, watcher, AI, scoring, bulk
-parsing/validation, schedule math, settings defaults,
-copyright testing) lives in the
-backend repo `ahsanpng/ytstudio-indol`
-(https://ytstudio-indol.vercel.app/). The frontend sends input to same-origin
-`/api` (proxied to the backend) and displays what the backend returns.
-Normal user login (no admin panel): every user gets their own workspace,
-videos, channel connection, settings, and secrets.
+English-only frontend, interface only. All logic lives in the backend repo
+`ahsanpng/ytstudio-indol`; this site calls same-origin `/api` (proxied).
 
-## What it does
+## Three flows
 
-- **Dashboard:** status, next step, and paste-channel-link only
-- **Watch Accounts:** accounts plus loaded-videos grid (All / Newest /
-  Oldest / Most viewed); topics come from watched accounts and your own input
-- **Management:** download → SEO → AI recreate → copyright → schedule →
-  upload pipeline stages, per-account on/off, pause/resume/run now
-- **Content:** videos table, bulk CSV/JSON/file import, calendar, bulk
-  approve, schedule preview, auto-schedule
-- **Copyright:** backend copyright test tool only
-- **Automation:** on/off, pause/resume/run now, posts per day and time
-- **Media tools:** backend ffmpeg download/probe/thumbnail/audio/convert
-- **Setup:** connect channel, storage, and write-only keys, private test
-- **Settings:** posting, defaults, account, and backup (advanced collapsed)
+1. **Create** — give a reference video (link or upload). The system extracts
+   topic/SEO, builds a script package, Muse generates a new original video
+   (Chrome extension, or an AI video provider key), copyright/fact gates run,
+   then it posts now or at the scheduled time.
+2. **Accounts** — paste a TikTok/YouTube/Instagram/Facebook account link.
+   The backend bulk-fetches all videos (yt-dlp). Select videos or all, set
+   posts per day + start date + time + timezone, and the system recreates
+   each oldest-first and schedules the posts.
+3. **Queue** — every job with stage, planned/scheduled time, and reason.
+   Run now, pause/resume, retry held/failed.
 
-Bulk flow: add many videos → preview exact schedule → approve → cron posts
-due approved videos automatically when channel, test, and storage are ready.
+Plus **Setup** (connect YouTube, Muse extension token, write-only keys)
+and minimal **Settings**.
 
-## Page map
+## Muse extension
 
-- **Dashboard:** status line, one next step, and paste-channel-link only.
-- **Content:** videos table with Videos, Shorts, Drafts, Scheduled, Uploaded, Failed/Needs check, and Creating tabs; bulk actions, bulk import and calendar (under Scheduled), and a video editor with Details, Copyright, Fact check, Schedule, and Activity tabs.
-- **Watch Accounts:** add TikTok/YouTube/Instagram/Facebook accounts, paste one post link, see found posts, and open AI videos. Other creators are topic inspiration only; the system creates a new original video and does not copy content.
-- **Copyright:** interface for the backend Copyright Testing tool — select a
-  video/AI job or paste an ad-hoc draft (title/script/source text), run/rerun
-  the test, and see the backend report (risk, level, findings + fixes,
-  similarity, checked-at, disclaimer), test history, and acknowledged
-  override. Topic only, original video; the checker reduces risk, it is not
-  clearance.
-- **Management:** pipeline stages (loaded → downloading → SEO extracted → AI recreating → rendering → copyright check → scheduled → uploaded, plus held/failed/needs check), per-account on/off, pause/resume/run now, retry for held/failed.
-- **Automation:** on/off toggles, pause/resume/run now, posts per day and posting time, blockers, and the activity log.
-- **Media tools:** backend ffmpeg download, probe, thumbnail, extract audio, convert 9:16.
-- **Setup:** connect channel, storage, and keys; private test.
-- **Settings:** posting, defaults, account, and backup; advanced production/AI/copyright options collapsed.
+`extension/` is a Chrome MV3 extension. Install: `chrome://extensions` →
+Developer mode → Load unpacked → choose `extension/`. Create a token in
+Setup, paste backend URL + token in the extension. See `extension/README.md`.
 
-## Activity-flow map
-
-1. **Onboarding:** signup → Setup checklist → Watch another account or paste post → Create → Review → Schedule.
-2. **Watch account:** choose platform → enter handle/link/ID → save → first check → Found posts → create/auto-create.
-3. **Paste post:** paste URL → fetch topic/details → confirm topic → AI creates original package → copyright/fact check → Review.
-4. **Bulk import:** paste/upload → validate → preview row errors → confirm import → preview schedule → confirm schedule.
-5. **AI creation:** waiting → analyzing topic → writing script → scenes/visuals → voice/captions → making MP4 → ready/blocked with fix.
-6. **Copyright/facts:** run → score/findings → fix each issue → rerun → pass/manual review/blocked.
-7. **Review:** preview → edit → checks → approve/reject → schedule.
-8. **Upload:** ready → scheduled → uploading → uploaded/failed/needs check. Uncertain uploads are not blind-retried.
-9. **Setup:** each step shows why, status, action, success tick, and next step.
-10. **Settings/secrets:** change → validate → save → confirmation → Activity log. Secrets stay masked; test/replace/delete are explicit.
-11. **Recovery:** missing setup, AI/render failure, high copyright risk, and uncertain upload each show what happened, what is safe, the exact fix, and where to click.
-
-## Architecture (frontend/backend split)
-
-- Frontend (interface only): this repo (`ahsanpng/ytstudio`) on
-  https://ytstudiopng.vercel.app/ — React/Vite static build (`client/`).
-  It only renders the interface and sends user input: no server code, no
-  business logic, no auth/session handling (no stored tokens), no database
-  or media control, no secrets, no env vars. `vercel.json` builds to
-  `client/dist` and rewrites `/api/:path*` to
-  `https://ytstudio-indol.vercel.app/api/:path*` before the SPA fallback, so
-  the backend session cookie stays same-site. There is no cron in this repo.
-- Backend (all logic): `ahsanpng/ytstudio-indol` on
-  https://ytstudio-indol.vercel.app/ — Express/MongoDB API owning
-  auth/session (HttpOnly cookie set by `POST /api/auth/login|signup`,
-  checked via `GET /api/auth/me`, cleared by `POST /api/auth/logout`;
-  mutations send `X-Requested-With: ytstudio`), database, media
-  validation/storage (`POST /api/media/upload`,
-  `POST /api/videos/:id/upload-file`), workspace backup
-  (`GET /api/workspace/export`, `POST /api/workspace/import`), secrets,
-  settings, scheduling, copyright, watcher (including paste-channel-link
-  `POST /api/channels/load` and server-filtered `GET /api/source-posts`),
-  AI, tools (`/api/tools/*`), and the daily cron. All env vars/secrets live
-  on the backend Vercel project, not here.
-
-## Beginner setup
-
-1. Deploy the backend repo to its Vercel project, then this frontend repo to
-   the ytstudiopng project (settings below).
-2. In the **backend** project's Vercel env vars, set only the bootstrap pair
-   first: `MONGODB_URI` and `TOKEN_ENCRYPTION_KEY`, then redeploy.
-3. Open the app, create your account, and open **Setup**.
-4. Follow the highlighted step: Google Cloud → copy redirect URI →
-   save Client ID/Secret in Secrets → Connect YouTube → choose channel.
-5. Configure backend media storage in Secrets (the backend validates and stores uploaded files), or use accessible HTTPS file URLs.
-6. Approve one private video and run the private test upload.
-7. Bulk add videos, preview the schedule, approve, and let cron post.
-
-Redirect URI: `https://ytstudiopng.vercel.app/api/youtube/callback` (frontend domain; it proxies to the backend)
-
-Google steps: create a Cloud project, enable **YouTube Data API v3**, create
-an **OAuth client ID (Web application)**, add the redirect URI above, and add
-your Google account as a test user if the OAuth app is unverified. Google may
-require app verification before public users can connect.
-
-## Vercel settings
-
-- Root Directory: `./`
-- Framework Preset: Other
-- Install Command: `npm install`
-- Build Command: `npm run build`
-- Output Directory: `client/dist`
-
-Env vars: **none in this frontend project.** `MONGODB_URI`,
-`TOKEN_ENCRYPTION_KEY`, `APP_URL`, Google OAuth values,
-`BLOB_READ_WRITE_TOKEN`, `CRON_SECRET`, and AI/render/copyright-provider
-values all belong to the backend project (`ytstudio-indol`). After
-bootstrap, Google/storage/cron secrets can be managed in Setup instead.
-
-Cron: runs on the backend deployment only; this frontend `vercel.json` has
-no cron, only the `/api` proxy rewrite and SPA fallback.
-
-## Safety and secrets
-
-- Passwords are scrypt-hashed on the backend. Sessions are backend-owned
-  HttpOnly cookies; the frontend stores no session token and only sends
-  credentials with each `/api` request. No admin role exists.
-- Secrets are write-only in the UI, AES-256-GCM encrypted in MongoDB, masked
-  after saving, and never returned, logged, or exported.
-- Bootstrap limit: the first MongoDB URI and encryption key must come from
-  Vercel env. Without them, data/secrets are temporary demo data. A MongoDB
-  URI saved in the UI still needs the same value in Vercel env + redeploy to
-  become the live database.
-- Data is saved in the backend database. Settings → Backup downloads a
-  backup file from the backend (`GET /api/workspace/export`) and restores
-  one through the backend (`POST /api/workspace/import`), which validates
-  it. Backups never include passwords, secrets, API keys, session data, or
-  YouTube tokens. There is no browser/device backup; MongoDB on the backend
-  is required for permanent, multi-device storage and real automation, and
-  demo-mode limits are shown from the backend health response.
-- Uploads stay gated: approved exact video + connected channel + private
-  test passed + durable backend-stored file or HTTPS URL. Uncertain results become
-  `needs_check` and are never blind-retried.
-- Scheduled videos start private with `publishAt`. Defaults: Education,
-  English, made-for-kids No, AI disclosure Yes — all editable in Control.
-
-## Run locally
+## Develop
 
 ```bash
 npm install
-npm run dev
-```
-
-Frontend `http://localhost:5173`; Vite proxies `/api` to the backend
-deployment (https://ytstudio-indol.vercel.app/). No `.env` is needed here.
-
-## Test and build
-
-```bash
-npm test   # frontend smoke tests (interface-only invariants, no backend)
+npm test
 npm run build
 ```
-
-## Maintenance
-
-- Check Setup readiness and the audit log weekly.
-- Rotate secrets in Setup; encryption-key changes re-encrypt the YouTube
-  refresh token or block with a clear error.
-- Inspect `failed` / `needs_check` items in Publish before retrying.
-- Keep the deployed URL private or use Vercel Deployment Protection as an
-  extra layer; app login still protects every workspace.
-
-## Source Watcher + AI Video Factory
-
-The Watcher is designed for **third-party source accounts as topic discovery
-and inspiration only**:
-
-- Extract the topic/facts only.
-- Create a new angle, original script, new visuals, voice, music, captions,
-  thumbnail, and metadata.
-- Never download, reuse, or closely recreate source footage, images, music,
-  script, thumbnail, or distinctive presentation.
-- Fact-check from independent reliable sources.
-- Pass the copyright similarity gate before approval/upload.
-- Add attribution where appropriate. Attribution is not a licence.
-
-Add TikTok, YouTube, Instagram, or Facebook sources with handle, account ID,
-profile URL, interval, filters, max posts, auto-create, and auto-approve
-(default off). Manual single/bulk post URL import works for all four
-platforms. Public TikTok/Instagram/Facebook profile links load best-effort
-from the public profile page; paste video/post links if nothing loads.
-
-### Platform setup
-
-- **YouTube:** a channel ID (`UC...`) can use the public RSS feed fallback.
-  Handle resolution, duration, and statistics need `YOUTUBE_API_KEY` from a
-  Google Cloud project with YouTube Data API v3 enabled.
-- **Instagram/Facebook/TikTok:** paste a public profile link and videos/posts
-  load best-effort; if nothing loads, paste video/post links to load them.
-  Optional authorized-account API keys can be saved in Setup.
-- Fetched posts are normalized and deduplicated per user by platform +
-  external ID/URL. Check-now, check-all, filters, max posts, pause, interval,
-  error recording, and exponential backoff are supported. Cron checks due
-  sources and polls rendering jobs.
-
-### AI, render, and upload flow
-
-Choose **template, OpenAI, Gemini, or custom OpenAI-compatible** in Control,
-set the model/base URL/temperature/max tokens, and save `AI_API_KEY` in Setup
-Secrets. Without a key/provider, a clearly labelled local template draft is
-generated; it is never called AI-generated. Packages include hook, 50-80 word
-script, 10-12 scenes (each <=3s), visual prompts, <=5-word overlay text,
-title/description/tags, pinned comment, thumbnail text, caption SRT,
-fact-check queries, safety notes, attribution, transformation rules, and the
-copyright report.
-
-Rendering needs an external worker because Vercel serverless is not a
-long-running ffmpeg/AI video renderer. Save `RENDER_WORKER_URL` and
-`RENDER_WORKER_SECRET` in Setup. Contract:
-
-```http
-POST {RENDER_WORKER_URL}/jobs
-Authorization: Bearer <RENDER_WORKER_SECRET>
-{ "jobId": "...", "ownerId": "...", "callbackUrl": "https://.../api/render/callback",
-  "package": { "script": "...", "scenes": [], "captionSrt": "...", "metadata": {} } }
-
-GET {RENDER_WORKER_URL}/jobs/{externalJobId}
--> { "status": "rendering|rendered|failed|needs_check", "fileUrl": "https://.../short.mp4",
-     "assetLicences": { "visuals": "...", "music": "...", "voice": "...", "fonts": "..." } }
-
-POST /api/render/callback
-Authorization: Bearer <RENDER_WORKER_SECRET>
-{ "ownerId": "...", "jobId": "...", "fileUrl": "https://.../short.mp4",
-  "assetLicences": { "music": "...", "voice": "...", "fonts": "..." } }
-```
-
-Without a worker, jobs stop honestly at `render_queued`; attach a rendered
-HTTPS MP4 URL manually. Rendered jobs create a Content draft with
-attribution and AI-disclosure defaults. Auto-approve (default off) requires
-rendered file + fact-check sources + low copyright risk. Cron uploads only
-when YouTube is connected, the private test passed, a durable file exists,
-and copyright gates pass. Uncertain uploads become `needs_check`.
-
-## Copyright Check
-
-The checker runs after AI/template package generation, again before
-approval/scheduling/upload, and manually from AI job detail or Publish
-Control. It reports a 0-100 risk score, Low/Medium/High/Blocked level,
-itemized findings, exact fixes, checked time, checker version, and stored
-history per job/video.
-
-Checks include n-gram/Jaccard similarity and longest copied phrase against
-source caption/description/transcript, repeated phrases, source media
-URL/hash reuse, visuals/music/voice/font licence notes, attribution,
-AI/synthetic disclosure, reused/template risk, trademark/logo/person-likeness
-review fields, original-angle confirmation, and independent fact-check.
-
-Settings gates: maximum allowed risk (default 69), auto-approve maximum
-(default 29), manual review for medium/high, licence-note, attribution, and
-disclosure requirements. High/blocked risk cannot auto-approve or auto-upload.
-Manual override above the limit requires explicit acknowledgement and is
-recorded in the activity log.
-
-Optional external provider: save `COPYRIGHT_PROVIDER_URL` and
-`COPYRIGHT_PROVIDER_API_KEY` in Setup Secrets. The app sends:
-
-```http
-POST {COPYRIGHT_PROVIDER_URL}
-Authorization: Bearer <COPYRIGHT_PROVIDER_API_KEY>
-{ "version": 1, "subject": {}, "candidate": {}, "source": {}, "assets": {}, "localReport": {} }
-
--> { "id": "...", "score": 0, "level": "low|medium|high|blocked",
-     "findings": [{ "code": "...", "severity": "medium", "points": 10,
-                    "title": "...", "detail": "...", "fix": "..." }] }
-```
-
-If no provider is configured, local checks still run and the UI says the
-external fingerprint/Content ID check is not configured. After upload, claim
-status starts as `not_checked`; update it from YouTube Studio/API in Publish
-Control. **The checker reduces risk but cannot guarantee no claim, Content ID
-match, strike, or rights-holder action.** Never reuse source footage, music,
-script, images, or thumbnail without a licence.

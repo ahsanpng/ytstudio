@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Shorts Factory</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <strong>Shorts Factory</strong>
+    <span id="status" class="pill">Not connected</span>
+  </header>
+
+  <section id="settings">
+    <label>Backend URL
+      <input id="backendUrl" placeholder="https://ytstudiopng.vercel.app" />
+    </label>
+    <label>Extension token
+      <input id="token" type="password" placeholder="ext_…" autocomplete="off" />
+    </label>
+    <div class="row">
+      <button id="save" class="primary">Save + connect</button>
+      <button id="refresh">Refresh jobs</button>
+    </div>
+    <p id="message" class="muted"></p>
+  </section>
+
+  <section>
+    <h2>Generation jobs <span id="count"></span></h2>
+    <div id="jobs"></div>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>

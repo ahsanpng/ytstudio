@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Shorts Factory — Muse Generator",
+  "version": "1.0.0",
+  "description": "Muse generates new AI videos for Shorts Factory jobs and sends them back.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://*/*", "http://localhost/*"],
+  "action": { "default_popup": "popup.html", "default_title": "Shorts Factory" }
+}
