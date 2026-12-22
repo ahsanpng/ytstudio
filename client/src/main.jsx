@@ -501,7 +501,30 @@ function SetupPage({ notify }) {
           ? <p className="muted">Connected: {youtube.channel?.channelTitle || 'channel'}
               {youtube.channel?.channelHandle ? ` (${youtube.channel.channelHandle})` : ''}</p>
           : <p className="muted">Not connected.</p>}
-        <button type="button" className="btn primary" onClick={connect}>Connect YouTube</button>
+        {!youtube?.connected && youtube?.config && !youtube.config.ready && (
+          <>
+            <p className="muted">One-time Google setup first, then Connect works:</p>
+            <ol className="steps">
+              <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud Console → Credentials</a> and create a project if asked.</li>
+              <li>Enable <strong>YouTube Data API v3</strong> for that project.</li>
+              <li>In <strong>OAuth consent screen</strong>, choose External, fill the app name and your email, and add your own Google account under <strong>Test users</strong> (without this, Google blocks the connection).</li>
+              <li>Create an <strong>OAuth client ID</strong> (type: Web application) and add this exact redirect URI:</li>
+            </ol>
+            <label className="field"><span>Redirect URI (copy exactly)</span>
+              <input readOnly value={youtube.config.redirectUri || ''} onFocus={event => event.target.select()} /></label>
+            <ol className="steps" start="5">
+              <li>Paste the client ID and client secret in the YouTube section below and save both.</li>
+              <li>Then click Connect YouTube and approve your channel.</li>
+            </ol>
+          </>
+        )}
+        <button type="button" className="btn primary" onClick={connect}
+          disabled={!youtube?.connected && youtube?.config && !youtube.config.ready}>
+          Connect YouTube
+        </button>
+        {!youtube?.connected && youtube?.config && !youtube.config.ready && (
+          <p className="muted">Connect unlocks after the client ID and secret are saved below.</p>
+        )}
       </div>
 
       <div className="card">
