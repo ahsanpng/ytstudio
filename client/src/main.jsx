@@ -18,6 +18,26 @@ const VIEWS = [
   ['setup', 'Setup', 'Connect channel'],
   ['settings', 'Settings', 'Defaults']
 ];
+// Work must survive tab switches and reloads: pages stay mounted (hidden)
+// once visited, the page is in the URL hash, and key form/selection state
+// is saved to localStorage and restored (ids re-validated against the
+// loaded data, so stale selections drop out instead of breaking).
+const VIEW_IDS = VIEWS.map(([id]) => id);
+const viewFromHash = () => {
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  if (VIEW_IDS.includes(hash)) return hash;
+  const requested = new URLSearchParams(window.location.search).get('view');
+  return VIEW_IDS.includes(requested) ? requested : 'accounts';
+};
+const readSaved = (key, fallback) => {
+  try { return { ...fallback, ...(JSON.parse(localStorage.getItem(key)) || {}) }; }
+  catch { return fallback; }
+};
+const writeSaved = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full/blocked */ }
+};
+const ACCOUNTS_KEY = 'ytstudio.accounts.v1';
+const CREATE_KEY = 'ytstudio.create.v1';
 const fmtDate = value => value ? new Date(value).toLocaleString('en-GB', {
   weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
 }) : '—';
@@ -263,9 +283,11 @@ function HomeSummary({ notify }) {
 }
 
 function CreatePage({ notify, goQueue }) {
-  const [link, setLink] = useState('');
-  const [when, setWhen] = useState('now');
-  const [publishAt, setPublishAt] = useState('');
+  const savedForm = useRef(readSaved(CREATE_KEY, { link: '', when: 'now', publishAt: '' })).current;
+  const [link, setLink] = useState(savedForm.link || '');
+  const [when, setWhen] = useState(savedForm.when === 'later' ? 'later' : 'now');
+  const [publishAt, setPublishAt] = useState(savedForm.publishAt || '');
+  useEffect(() => { writeSaved(CREATE_KEY, { link, when, publishAt }); }, [link, when, publishAt]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const slot = () => (when === 'now' ? 'now' : (publishAt ? new Date(publishAt).toISOString() : 'now'));
@@ -335,31 +357,62 @@ function CreatePage({ notify, goQueue }) {
 }
 
 function AccountsPage({ notify, goQueue }) {
-  const [link, setLink] = useState('');
+  const savedWork = useRef(readSaved(ACCOUNTS_KEY, {
+    link: '', sourceId: '', selected: [], selectAll: false, sort: 'all',
+    search: '', stateFilter: 'all', perDay: 2, startDate: '', time: '19:00',
+    timezone: 'Asia/Karachi'
+  })).current;
+  const [link, setLink] = useState(savedWork.link || '');
   const [busy, setBusy] = useState(false);
   const [sources, setSources] = useState([]);
   const [source, setSource] = useState(null);
   const [posts, setPosts] = useState([]);
   const [total, setTotal] = useState(0);
-  const [selected, setSelected] = useState(new Set());
-  const [selectAll, setSelectAll] = useState(false);
-  const [sort, setSort] = useState('all');
-  const [search, setSearch] = useState('');
-  const [stateFilter, setStateFilter] = useState('all');
+  const [selected, setSelected] = useState(() => new Set(savedWork.selected || []));
+  const [selectAll, setSelectAll] = useState(Boolean(savedWork.selectAll));
+  const [sort, setSort] = useState(savedWork.sort || 'all');
+  const [search, setSearch] = useState(savedWork.search || '');
+  const [stateFilter, setStateFilter] = useState(savedWork.stateFilter || 'all');
   const [counts, setCounts] = useState(null);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [preview, setPreview] = useState(null);
-  const [perDay, setPerDay] = useState(2);
-  const [startDate, setStartDate] = useState('');
-  const [time, setTime] = useState('19:00');
-  const [timezone, setTimezone] = useState('Asia/Karachi');
+  const [perDay, setPerDay] = useState(savedWork.perDay || 2);
+  const [startDate, setStartDate] = useState(savedWork.startDate || '');
+  const [time, setTime] = useState(savedWork.time || '19:00');
+  const [timezone, setTimezone] = useState(savedWork.timezone || 'Asia/Karachi');
 
   const loadSources = useCallback(async () => {
     const data = await api('/api/watcher');
     setSources(data.sources || []);
     return data.sources || [];
   }, []);
-  useEffect(() => { loadSources().catch(() => {}); }, [loadSources]);
+  useEffect(() => {
+    // Restore the account that was open before a reload, with its saved
+    // sort/search/filter/selection. Selection ids are pruned to videos
+    // that still exist in the loaded list.
+    loadSources().then(async list => {
+      const item = list.find(entry => entry.id === savedWork.sourceId);
+      if (!item) return;
+      setSource(item);
+      const data = await loadPosts(item.id, {
+        sort: savedWork.sort || 'all', search: savedWork.search || '',
+        state: savedWork.stateFilter || 'all'
+      }).catch(() => null);
+      if (data && !savedWork.selectAll) {
+        const existing = new Set((data.posts || []).map(post => post.id));
+        setSelected(current => new Set([...current].filter(id => existing.has(id))));
+      }
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    writeSaved(ACCOUNTS_KEY, {
+      link, sourceId: source?.id || savedWork.sourceId || '',
+      selected: [...selected], selectAll, sort, search, stateFilter,
+      perDay, startDate, time, timezone
+    });
+  }, [link, source, selected, selectAll, sort, search, stateFilter,
+    perDay, startDate, time, timezone]);
 
   const loadPosts = useCallback(async (sourceId, options = {}) => {
     const { sort: nextSort = 'all', search: nextSearch = '', state: nextState = 'all', offset = 0 } = options;
@@ -373,6 +426,7 @@ function AccountsPage({ notify, goQueue }) {
       setPosts(current => (offset ? [...current, ...data.posts] : data.posts));
       setTotal(data.total);
       setCounts(data.counts || null);
+      return data;
     } finally { setLoadingPosts(false); }
   }, []);
   const reload = (patch = {}) => {
@@ -573,7 +627,7 @@ function AccountsPage({ notify, goQueue }) {
   );
 }
 
-function QueuePage({ notify }) {
+function QueuePage({ notify, refreshKey = 0 }) {
   const [items, setItems] = useState([]);
   const [counts, setCounts] = useState({});
   const [paused, setPaused] = useState(false);
@@ -588,7 +642,9 @@ function QueuePage({ notify }) {
     setPaused(Boolean(data.paused));
     setQueueInfo(data);
   }, []);
-  useEffect(() => { load().catch(error => notify(error.message, 'error')); }, [load, notify]);
+  // Loads once on first visit; tab returns keep the loaded list.
+  // refreshKey only changes after an action that adds queue items.
+  useEffect(() => { load().catch(error => notify(error.message, 'error')); }, [load, notify, refreshKey]);
 
   const act = async (path, body = {}) => {
     setBusy(true);
@@ -712,7 +768,9 @@ function SetupPage({ notify }) {
     setSettings(dashboard.settings || {});
     setExtension(ext);
   }, []);
-  useEffect(() => { load().catch(error => notify(error.message, 'error')); }, [load, notify]);
+  // Loads once on first visit; tab returns keep the loaded list.
+  // refreshKey only changes after an action that adds queue items.
+  useEffect(() => { load().catch(error => notify(error.message, 'error')); }, [load, notify, refreshKey]);
 
   const connect = async () => {
     try {
@@ -972,10 +1030,29 @@ function AuthPage({ notify, onDone }) {
 
 function App() {
   const [user, setUser] = useState(undefined);
-  const [view, setView] = useState(() => {
-    const requested = new URLSearchParams(window.location.search).get('view');
-    return VIEWS.some(([id]) => id === requested) ? requested : 'accounts';
-  });
+  const [view, setViewState] = useState(viewFromHash);
+  // Pages stay mounted once visited (hidden, not unmounted), so switching
+  // tabs never throws away loaded videos, selections or form input.
+  const [visited, setVisited] = useState(() => new Set([viewFromHash()]));
+  const [queueRefresh, setQueueRefresh] = useState(0);
+  const setView = useCallback(next => {
+    setVisited(current => new Set(current).add(next));
+    setViewState(next);
+    if (window.location.hash !== `#${next}`) window.location.hash = next;
+  }, []);
+  useEffect(() => {
+    const onHash = () => {
+      const next = viewFromHash();
+      setVisited(current => new Set(current).add(next));
+      setViewState(next);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const goQueue = useCallback(() => {
+    setQueueRefresh(current => current + 1);
+    setView('queue');
+  }, [setView]);
   const [toasts, setToasts] = useState([]);
   const toastId = useRef(0);
   const notify = useCallback((text, kind = 'ok') => {
@@ -1009,11 +1086,31 @@ function App() {
         </nav>
       </header>
       <main className="content">
-        {view === 'create' && <CreatePage notify={notify} goQueue={() => setView('queue')} />}
-        {view === 'accounts' && <AccountsPage notify={notify} goQueue={() => setView('queue')} />}
-        {view === 'queue' && <QueuePage notify={notify} />}
-        {view === 'setup' && <SetupPage notify={notify} />}
-        {view === 'settings' && <SettingsPage notify={notify} user={user} onLogout={logout} />}
+        {visited.has('accounts') && (
+          <div className={view === 'accounts' ? '' : 'page-hidden'}>
+            <AccountsPage notify={notify} goQueue={goQueue} />
+          </div>
+        )}
+        {visited.has('create') && (
+          <div className={view === 'create' ? '' : 'page-hidden'}>
+            <CreatePage notify={notify} goQueue={goQueue} />
+          </div>
+        )}
+        {visited.has('queue') && (
+          <div className={view === 'queue' ? '' : 'page-hidden'}>
+            <QueuePage notify={notify} refreshKey={queueRefresh} />
+          </div>
+        )}
+        {visited.has('setup') && (
+          <div className={view === 'setup' ? '' : 'page-hidden'}>
+            <SetupPage notify={notify} />
+          </div>
+        )}
+        {visited.has('settings') && (
+          <div className={view === 'settings' ? '' : 'page-hidden'}>
+            <SettingsPage notify={notify} user={user} onLogout={logout} />
+          </div>
+        )}
       </main>
       <nav className="bottom-nav" aria-label="Main">
         {VIEWS.map(([id, label, sub]) => (

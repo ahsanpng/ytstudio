@@ -120,3 +120,24 @@ test('readable UI: big text, dark controls with light text, labelled fields', ()
   assert.ok(main.includes('bottom-nav'));
   assert.match(styles, /\.bottom-nav/);
 });
+
+test('page switches keep work: keep-alive pages, hash routing, saved state', () => {
+  // Pages stay mounted (hidden) once visited instead of unmounting.
+  assert.match(main, /visited\.has\('accounts'\)/);
+  assert.match(main, /page-hidden/);
+  assert.match(styles, /\.page-hidden \{ display: none; \}/);
+  assert.doesNotMatch(main, /\{view === 'accounts' && <AccountsPage/);
+  // Hash routing per page, refresh/back keeps the page.
+  assert.match(main, /viewFromHash/);
+  assert.match(main, /window\.location\.hash = next/);
+  assert.match(main, /addEventListener\('hashchange'/);
+  // Key work persists across reload and is restored + validated.
+  for (const text of ['ytstudio.accounts.v1', 'ytstudio.create.v1',
+    'localStorage.getItem', 'localStorage.setItem',
+    'sourceId: source?.id', 'selected: [...selected]',
+    'existing.has(id)', 'savedWork.sourceId']) {
+    assert.ok(main.includes(text), `missing persistence: ${text}`);
+  }
+  // Queue does not refetch on tab return; only action refresh / button.
+  assert.match(main, /refreshKey/);
+});

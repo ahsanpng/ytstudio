@@ -432,3 +432,6 @@ label .customSelect, label .customPicker, label .customNumber,
 @media (prefers-reduced-motion: reduce) {
   .customChevron, .customToggleThumb { transition: none; }
 }
+
+/* Visited pages stay mounted so tab switches keep all work. */
+.page-hidden { display: none; }
