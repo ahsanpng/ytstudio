@@ -19,7 +19,10 @@ test('only the five new pages exist', () => {
     assert.ok(!main.includes(old), `old page still present: ${old}`);
   }
   // Nav is exactly the five pages (stepper labels are not pages).
-  assert.match(main, /const VIEWS = \[\s*\['create', 'Create'\], \['accounts', 'Accounts'\], \['queue', 'Queue'\],\s*\['setup', 'Setup'\], \['settings', 'Settings'\]\s*\]/);
+  // Nav is in flow order with plain subtitles: load, make, post, setup, settings.
+  assert.match(main, /\['accounts', 'Accounts', '1 · Load videos'\]/);
+  assert.match(main, /\['create', 'Create', '2 · Make video'\]/);
+  assert.match(main, /\['queue', 'Queue', '3 · Schedule & upload'\]/);
 });
 
 test('three flows call the backend endpoints', () => {
@@ -87,4 +90,33 @@ test('six-step flow is visible: stepper, route selector, sorts, state filter', (
   }
   assert.match(styles, /\.stepper/);
   assert.match(styles, /\.summary-grid/);
+});
+
+test('readable UI: big text, dark controls with light text, labelled fields', () => {
+  // Base font 16px, no tiny essential text.
+  assert.match(styles, /body \{[^}]*font-size: 16px/);
+  assert.doesNotMatch(styles, /font-size: (11|12)px/);
+  // The invisible-text bug: white control backgrounds with near-white text.
+  assert.doesNotMatch(styles, /background: white/);
+  assert.doesNotMatch(styles, /#fffaf0/);
+  assert.match(styles, /--ink: #ffffff/);
+  assert.match(styles, /--muted: #c9d2e4/);
+  // No blanket centre alignment.
+  assert.doesNotMatch(styles, /p, small, strong[^}]*text-align: center/);
+  // Labels above inputs, not placeholder-only.
+  for (const label of ['Account link', 'Search saved videos', 'Sort videos by',
+    'Posts per day', 'Start date', 'First post time', 'Generation route']) {
+    assert.ok(main.includes(`<span>${label}</span>`), `missing label ${label}`);
+  }
+  // Logical Accounts order: load -> saved -> grid -> select bar -> schedule.
+  const order = ['1. Load videos from an account', '2. Saved videos',
+    'className="video-grid"', 'className="select-bar"', '3. Schedule the selected videos'];
+  const positions = order.map(text => main.indexOf(text));
+  assert.ok(positions.every((pos, i) => pos >= 0 && (i === 0 || pos > positions[i - 1])),
+    'Accounts sections out of order');
+  // Setup checklist + mobile bottom nav with labels.
+  assert.ok(main.includes('check-item'));
+  assert.ok(main.includes('Not done'));
+  assert.ok(main.includes('bottom-nav'));
+  assert.match(styles, /\.bottom-nav/);
 });

@@ -10,9 +10,13 @@ import {
   CustomSelect, CustomTime, DialogHost, confirmDialog
 } from './controls.jsx';
 
+// Navigation follows the work flow: load first, then make, then post.
 const VIEWS = [
-  ['create', 'Create'], ['accounts', 'Accounts'], ['queue', 'Queue'],
-  ['setup', 'Setup'], ['settings', 'Settings']
+  ['accounts', 'Accounts', '1 · Load videos'],
+  ['create', 'Create', '2 · Make video'],
+  ['queue', 'Queue', '3 · Schedule & upload'],
+  ['setup', 'Setup', 'Connect channel'],
+  ['settings', 'Settings', 'Defaults']
 ];
 const fmtDate = value => value ? new Date(value).toLocaleString('en-GB', {
   weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
@@ -20,6 +24,22 @@ const fmtDate = value => value ? new Date(value).toLocaleString('en-GB', {
 const stageLabel = stage => String(stage || '').replaceAll('_', ' ')
   .replace(/\b\w/g, letter => letter.toUpperCase());
 const STEPS = ['Load', 'Save', 'Generate', 'Copyright test', 'Schedule', 'Upload'];
+const stagePlain = stage => ({
+  loaded: 'Saved, waiting to start', downloading: 'Downloading reference',
+  downloaded: 'Reference downloaded', seo_extracted: 'Details saved',
+  ai_recreating: 'Making the new video', rendering: 'Making the new video',
+  copyright_check: 'Copyright test', held: 'Held — needs attention',
+  scheduled: 'Scheduled, waiting for upload time', uploaded: 'Uploaded to YouTube',
+  failed: 'Failed — press Retry', needs_check: 'Upload uncertain — check YouTube first'
+}[stage] || stageLabel(stage));
+const stageNext = (item, blockers) => {
+  if (item.stage === 'uploaded') return 'Done. Watch it on YouTube.';
+  if (item.stage === 'held' || item.stage === 'failed') return item.reason || 'Press Retry to try again.';
+  if (item.stage === 'scheduled') return 'It uploads by itself at the scheduled time.';
+  if (item.reason) return item.reason;
+  if (blockers?.length) return `Waiting: ${blockers[0]}`;
+  return 'The system is working on it. Nothing for you to do.';
+};
 const stageStep = stage => ({
   loaded: 2, downloading: 2, downloaded: 2, seo_extracted: 2,
   ai_recreating: 3, rendering: 3, copyright_check: 4, held: 4,
@@ -37,6 +57,9 @@ function Stepper({ current = 1, done = false }) {
       ))}
     </ol>
   );
+}
+function PageHead({ title, intro }) {
+  return (<div><h1>{title}</h1><p className="page-intro">{intro}</p></div>);
 }
 const fmtDuration = seconds => {
   const total = Number(seconds) || 0;
@@ -178,23 +201,26 @@ function RouteSelector({ notify, compact = false }) {
   return (
     <div className={compact ? 'route-box' : 'card'}>
       <h2>Make video with</h2>
-      <div className="row wrap">
+      <div className="toolbar-grid">
+        <label className="field"><span>Generation route</span>
         <CustomSelect value={route} ariaLabel="Generation route"
           onChange={value => save({ generationRoute: value })} options={[
             { value: 'extension', label: 'Muse extension (default)' },
             { value: 'ai_api', label: 'AI API' }
-          ]} />
+          ]} /></label>
         {route === 'ai_api' && (
           <>
+            <label className="field"><span>AI video provider</span>
             <CustomSelect value={settings.aiVideoProvider || ''} ariaLabel="AI video provider"
               onChange={value => save({ generationRoute: 'ai_api', aiVideoProvider: value })} options={[
                 { value: '', label: 'Choose provider' }, { value: 'runway', label: 'Runway' },
                 { value: 'luma', label: 'Luma' }, { value: 'kling', label: 'Kling' },
                 { value: 'custom', label: 'Custom endpoint' }
-              ]} />
-            <input value={settings.aiVideoModel || ''} placeholder="Model (optional)"
+              ]} /></label>
+            <label className="field"><span>Model (optional)</span>
+            <input value={settings.aiVideoModel || ''} placeholder="Model name"
               onChange={event => setSettings({ ...settings, aiVideoModel: event.target.value })}
-              onBlur={() => save({})} />
+              onBlur={() => save({})} /></label>
           </>
         )}
       </div>
@@ -267,8 +293,8 @@ function CreatePage({ notify, goQueue }) {
 
   return (
     <section className="page">
-      <h1>Create</h1>
-      <p className="muted">Next: give a reference video, or fetch an account in Accounts. Then generate, copyright test, schedule, upload.</p>
+      <PageHead title="Create a new video"
+        intro="Give one reference video. The system makes a new original video, runs the copyright test, then posts it at your chosen time. To load a whole account, use Accounts." />
       <HomeSummary notify={notify} />
       <div className="card">
         <label className="field">
@@ -276,15 +302,19 @@ function CreatePage({ notify, goQueue }) {
           <input value={link} onChange={event => setLink(event.target.value)}
             placeholder="TikTok / YouTube / Instagram / Facebook video link" />
         </label>
-        <div className="row">
+        <div className="toolbar-grid">
+          <label className="field"><span>When to post</span>
           <CustomSelect value={when} onChange={setWhen} ariaLabel="When to post" options={[
             { value: 'now', label: 'Post as soon as ready' },
-            { value: 'later', label: 'Schedule' }
-          ]} />
-          {when === 'later' && <CustomDateTime value={publishAt} onChange={setPublishAt} ariaLabel="Publish time" />}
+            { value: 'later', label: 'Schedule for later' }
+          ]} /></label>
+          {when === 'later' && (
+            <label className="field"><span>Publish date and time</span>
+            <CustomDateTime value={publishAt} onChange={setPublishAt} ariaLabel="Publish time" /></label>
+          )}
         </div>
         <div className="row">
-          <button type="button" className="btn primary" disabled={busy} onClick={submitLink}>
+          <button type="button" className="btn primary big" disabled={busy} onClick={submitLink}>
             {busy ? 'Working…' : 'Make new AI video'}
           </button>
           <CustomFile onFiles={submitFile} buttonText="Upload reference video" disabled={busy} />
@@ -370,8 +400,9 @@ function AccountsPage({ notify, goQueue }) {
     setSort('all'); setSearch(''); setStateFilter('all');
     try { await loadPosts(item.id); } catch (error) { notify(error.message, 'error'); }
   };
-  const toggle = id => { setSelectAll(false); setSelected(current => {
-    const next = new Set(current);
+  const toggle = id => { setSelected(current => {
+    const next = new Set(selectAll ? posts.map(post => post.id) : current);
+    setSelectAll(false);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   }); };
@@ -389,66 +420,81 @@ function AccountsPage({ notify, goQueue }) {
     } catch (error) { notify(error.message, 'error'); } finally { setBusy(false); }
   };
 
+  const selectedCount = selectAll ? (counts?.all ?? total) : selected.size;
   return (
     <section className="page">
-      <h1>Accounts</h1>
-      <p className="muted">Step 1-2: paste an account link. System loads all videos and saves them here. Then select and schedule.</p>
+      <PageHead title="Accounts"
+        intro="Step 1: paste any account link. The system loads all its videos and saves them here. Then select videos and schedule them." />
       <Stepper current={source ? 2 : 1} />
       <div className="card">
-        <div className="row grow">
+        <h2>1. Load videos from an account</h2>
+        <label className="field"><span>Account link</span>
+          <small>TikTok, YouTube, Instagram or Facebook profile link</small>
           <input value={link} onChange={event => setLink(event.target.value)}
-            placeholder="TikTok / YouTube / Instagram / Facebook account link" />
-          <button type="button" className="btn primary" disabled={busy} onClick={fetchAccount}>
-            {busy ? 'Fetching…' : 'Fetch all videos'}
+            placeholder="https://www.tiktok.com/@username"
+            onKeyDown={event => event.key === 'Enter' && fetchAccount()} />
+        </label>
+        <div className="row wrap">
+          <button type="button" className="btn primary big" disabled={busy} onClick={fetchAccount}>
+            {busy ? 'Fetching all videos…' : 'Fetch all videos'}
           </button>
         </div>
         {sources.length > 0 && (
-          <div className="row wrap">
-            {sources.map(item => (
-              <button key={item.id} type="button"
-                className={`btn ${source?.id === item.id ? 'primary' : ''}`}
-                onClick={() => openSource(item)}>
-                {item.platform}: {item.handle || item.name || item.accountId}
-              </button>
-            ))}
-          </div>
+          <>
+            <p className="muted"><strong>Saved accounts</strong> — open one to see its videos:</p>
+            <div className="row wrap">
+              {sources.map(item => (
+                <button key={item.id} type="button"
+                  className={`btn ${source?.id === item.id ? 'primary' : ''}`}
+                  onClick={() => openSource(item)}>
+                  {item.platform}: {item.handle || item.name || item.accountId}
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
+
+      {!source && (
+        <div className="empty">
+          <strong>No account open yet</strong>
+          <p>Paste an account link above and press “Fetch all videos”, or open a saved account.</p>
+        </div>
+      )}
 
       {source && (
         <>
           <div className="card">
-            <div className="row wrap">
+            <h2>2. Saved videos</h2>
+            <p>
               <strong>{counts ? counts.all : total} saved videos</strong>
               {counts && <span className="muted">
-                {counts.new} new · {counts.queued} queued · {counts.done} done · showing {total}
+                {' '}· {counts.new} new · {counts.queued} queued · {counts.done} done · showing {total}
               </span>}
-              <span className="muted">{selectAll ? 'All selected' : `${selected.size} selected`}</span>
+            </p>
+            <div className="toolbar-grid">
+              <label className="field"><span>Search saved videos</span>
+                <input value={search} placeholder="Type a title word, press Enter"
+                  onChange={event => setSearch(event.target.value)}
+                  onKeyDown={event => event.key === 'Enter' && reload({ search })} />
+              </label>
+              <label className="field"><span>Sort videos by</span>
+                <CustomSelect value={sort} ariaLabel="Sort videos" options={[
+                  { value: 'all', label: 'All' }, { value: 'newest', label: 'Newest' },
+                  { value: 'oldest', label: 'Oldest' }, { value: 'views', label: 'Most viewed' },
+                  { value: 'least_views', label: 'Least viewed' }, { value: 'most_liked', label: 'Most liked' },
+                  { value: 'longest', label: 'Longest' }, { value: 'shortest', label: 'Shortest' }
+                ]} onChange={value => { setSort(value); reload({ sort: value }); }} />
+              </label>
+              <label className="field"><span>Show</span>
+                <CustomSelect value={stateFilter} ariaLabel="Filter by state" options={[
+                  { value: 'all', label: 'All states' }, { value: 'new', label: 'New only' },
+                  { value: 'queued', label: 'Queued only' }, { value: 'done', label: 'Done only' }
+                ]} onChange={value => { setStateFilter(value); reload({ state: value }); }} />
+              </label>
             </div>
             <div className="row wrap">
-              <input value={search} placeholder="Search saved videos"
-                onChange={event => setSearch(event.target.value)}
-                onKeyDown={event => event.key === 'Enter' && reload({ search })} />
               <button type="button" className="btn" onClick={() => reload({ search })}>Search</button>
-              <CustomSelect value={sort} ariaLabel="Sort videos" options={[
-                { value: 'all', label: 'All' }, { value: 'newest', label: 'Newest' },
-                { value: 'oldest', label: 'Oldest' }, { value: 'views', label: 'Most viewed' },
-                { value: 'least_views', label: 'Least viewed' }, { value: 'most_liked', label: 'Most liked' },
-                { value: 'longest', label: 'Longest' }, { value: 'shortest', label: 'Shortest' }
-              ]} onChange={value => { setSort(value); reload({ sort: value }); }} />
-              <CustomSelect value={stateFilter} ariaLabel="Filter by state" options={[
-                { value: 'all', label: 'All states' }, { value: 'new', label: 'New' },
-                { value: 'queued', label: 'Queued' }, { value: 'done', label: 'Done' }
-              ]} onChange={value => { setStateFilter(value); reload({ state: value }); }} />
-            </div>
-            <div className="row wrap">
-              <button type="button" className="btn" onClick={() => {
-                setSelectAll(false); setSelected(new Set(posts.map(post => post.id)));
-              }}>Select shown</button>
-              <button type="button" className="btn" onClick={() => setSelectAll(true)}>Select all</button>
-              <button type="button" className="btn" onClick={() => {
-                setSelectAll(false); setSelected(new Set());
-              }}>Select none</button>
               <button type="button" className="btn" disabled={busy} onClick={async () => {
                 setBusy(true);
                 try {
@@ -458,6 +504,49 @@ function AccountsPage({ notify, goQueue }) {
                 } catch (error) { notify(error.message, 'error'); } finally { setBusy(false); }
               }}>Check for new videos</button>
             </div>
+          </div>
+
+          {loadingPosts && <p className="muted">Loading saved videos…</p>}
+          {!loadingPosts && !posts.length && (
+            <div className="empty">
+              <strong>No saved videos match</strong>
+              <p>Clear the search and filters, or check for new videos.</p>
+              <button type="button" className="btn" onClick={() => {
+                setSearch(''); setStateFilter('all'); setSort('all');
+                reload({ search: '', state: 'all', sort: 'all' });
+              }}>Show all saved videos</button>
+            </div>
+          )}
+          <div className="video-grid">
+            {posts.map(post => (
+              <VideoCard key={post.id} post={post} selected={selectAll || selected.has(post.id)}
+                onToggle={toggle} onPreview={setPreview} />
+            ))}
+          </div>
+          {posts.length < total && (
+            <button type="button" className="btn"
+              onClick={() => loadPosts(source.id, { sort, search, state: stateFilter, offset: posts.length })}>
+              Load more videos ({posts.length} of {total} shown)
+            </button>
+          )}
+
+          <div className="select-bar">
+            <strong>{selectedCount} selected</strong>
+            <button type="button" className="btn" onClick={() => {
+              setSelectAll(false); setSelected(new Set(posts.map(post => post.id)));
+            }}>Select shown</button>
+            <button type="button" className="btn" onClick={() => setSelectAll(true)}>Select all</button>
+            <button type="button" className="btn" onClick={() => {
+              setSelectAll(false); setSelected(new Set());
+            }}>Select none</button>
+          </div>
+
+          <div className="card">
+            <h2>3. Schedule the selected videos</h2>
+            <p className="muted">
+              Each selected video is recreated as a new original video, copyright tested,
+              then uploaded at its scheduled time. Oldest videos go first.
+            </p>
             <div className="plan-grid">
               <label className="field"><span>Posts per day</span>
                 <CustomNumber value={perDay} min={1} max={10} onChange={setPerDay} ariaLabel="Posts per day" /></label>
@@ -469,31 +558,14 @@ function AccountsPage({ notify, goQueue }) {
                 <input value={timezone} onChange={event => setTimezone(event.target.value)} /></label>
             </div>
             <div className="row wrap">
-              <button type="button" className="btn primary" disabled={busy} onClick={() => createPlan(false)}>
-                Recreate selected + schedule
-              </button>
-              <button type="button" className="btn" disabled={busy || !selectAll}
-                onClick={() => createPlan(true)}>
-                Recreate all + schedule
+              <button type="button" className="btn primary big" disabled={busy || !selectedCount}
+                onClick={() => createPlan(selectAll)}>
+                {selectedCount
+                  ? `Recreate ${selectedCount} video${selectedCount === 1 ? '' : 's'} + schedule`
+                  : 'Select videos first'}
               </button>
             </div>
           </div>
-          {loadingPosts && <p className="muted">Loading saved videos…</p>}
-          {!loadingPosts && !posts.length && (
-            <p className="muted">No saved videos match. Clear search/filter, or fetch the account again.</p>
-          )}
-          <div className="video-grid">
-            {posts.map(post => (
-              <VideoCard key={post.id} post={post} selected={selected.has(post.id)}
-                onToggle={toggle} onPreview={setPreview} />
-            ))}
-          </div>
-          {posts.length < total && (
-            <button type="button" className="btn"
-              onClick={() => loadPosts(source.id, { sort, search, state: stateFilter, offset: posts.length })}>
-              Load more ({posts.length} of {total})
-            </button>
-          )}
         </>
       )}
       <PreviewModal post={preview} onClose={() => setPreview(null)} />
@@ -529,8 +601,8 @@ function QueuePage({ notify }) {
 
   return (
     <section className="page">
-      <h1>Queue</h1>
-      <p className="muted">Steps 3-6: generate, copyright test, schedule, then upload at the slot time.</p>
+      <PageHead title="Queue"
+        intro="Every video being made, tested, scheduled and uploaded. Each row shows its stage and what happens next." />
       <div className="card">
         <Stepper current={items.length ? 3 : 1} />
         <p className="muted">
@@ -567,10 +639,10 @@ function QueuePage({ notify }) {
             </button>
             <div className="queue-meta">
               <strong>{item.generatedSeo?.title || item.sourceTitle || 'Video'}</strong>
-              <span className="muted">
-                {stageLabel(item.stage)}
+              <span className="queue-stage">
+                {stagePlain(item.stage)}
                 {item.scheduledAt || item.plannedPublishAt
-                  ? ` · ${item.stage === 'uploaded' ? 'Uploaded' : 'Upload'} ${fmtDate(item.scheduledAt || item.plannedPublishAt)}` : ''}
+                  ? ` · ${item.stage === 'uploaded' ? 'Uploaded' : 'Uploads'} ${fmtDate(item.scheduledAt || item.plannedPublishAt)}` : ''}
               </span>
               <Stepper current={stageStep(item.stage)} done={item.stage === 'uploaded'} />
               <span className="row wrap">
@@ -581,7 +653,7 @@ function QueuePage({ notify }) {
                     </span>
                   : <span className="pill">Copyright test: pending</span>}
               </span>
-              {item.reason && <span className="muted">{item.reason}</span>}
+              <span className="queue-next">Next: {stageNext(item, queueInfo.blockers)}</span>
               {item.youtubeUrl && <a href={item.youtubeUrl} target="_blank" rel="noreferrer">Watch on YouTube</a>}
             </div>
             {['failed', 'held'].includes(item.stage) && (
@@ -590,7 +662,12 @@ function QueuePage({ notify }) {
             )}
           </article>
         ))}
-        {!items.length && <p className="muted">Queue is empty. Create from a reference video or an account.</p>}
+        {!items.length && (
+          <div className="empty">
+            <strong>Queue is empty</strong>
+            <p>Load an account in Accounts and schedule videos, or give one reference video in Create.</p>
+          </div>
+        )}
       </div>
       <PreviewModal post={preview} onClose={() => setPreview(null)} />
     </section>
@@ -689,14 +766,18 @@ function SetupPage({ notify }) {
 
   return (
     <section className="page">
-      <h1>Setup</h1>
-      <p className="muted">Connect the channel and choose how videos are made. Everything else runs itself.</p>
-      <div className="card">
-        <h2>YouTube channel</h2>
+      <PageHead title="Setup"
+        intro="Do these two things once: connect your YouTube channel, and connect the Muse extension (or add an AI API key). After that the system runs itself." />
+      <div className={`check-item ${youtube?.connected ? 'done' : 'todo'}`}>
+        <span className="check-mark">{youtube?.connected ? '✓' : '1'}</span>
+        <div className="check-body">
+        <h2>YouTube channel — {youtube?.connected
+          ? <span className="status-done">Done</span>
+          : <span className="status-todo">Not done</span>}</h2>
         {youtube?.connected
           ? <p className="muted">Connected: {youtube.channel?.channelTitle || 'channel'}
               {youtube.channel?.channelHandle ? ` (${youtube.channel.channelHandle})` : ''}</p>
-          : <p className="muted">Not connected.</p>}
+          : <p className="muted">Videos cannot upload until the channel is connected.</p>}
         {!youtube?.connected && youtube?.config && !youtube.config.ready && (
           <>
             <p className="muted">One-time Google setup first, then Connect works:</p>
@@ -721,10 +802,15 @@ function SetupPage({ notify }) {
         {!youtube?.connected && youtube?.config && !youtube.config.ready && (
           <p className="muted">Connect unlocks after the client ID and secret are saved below.</p>
         )}
+        </div>
       </div>
 
-      <div className="card">
-        <h2>Muse extension</h2>
+      <div className={`check-item ${extension?.connected ? 'done' : 'todo'}`}>
+        <span className="check-mark">{extension?.connected ? '✓' : '2'}</span>
+        <div className="check-body">
+        <h2>Muse extension — {extension?.connected
+          ? <span className="status-done">Done</span>
+          : <span className="status-todo">Not done</span>}</h2>
         <p className="muted">
           Muse generates the new videos through the Chrome extension.
           {extension?.connected
@@ -749,22 +835,25 @@ function SetupPage({ notify }) {
             <button type="button" className="btn" disabled={busy} onClick={revokeToken}>Revoke token</button>
           )}
         </div>
+        </div>
       </div>
 
       <RouteSelector notify={notify} />
       <div className="card">
         <h2>AI video provider</h2>
         <p className="muted">Only for the AI API route. Muse extension needs no key.</p>
-        <div className="row wrap">
+        <div className="toolbar-grid">
+          <label className="field"><span>AI video provider</span>
           <CustomSelect value={settings.aiVideoProvider || ''} ariaLabel="AI video provider"
             onChange={value => saveProvider({ aiVideoProvider: value })} options={[
               { value: '', label: 'Choose provider' }, { value: 'runway', label: 'Runway' },
               { value: 'luma', label: 'Luma' }, { value: 'kling', label: 'Kling' },
               { value: 'custom', label: 'Custom endpoint' }
-            ]} />
-          <input value={settings.aiVideoModel || ''} placeholder="Model (optional)"
+            ]} /></label>
+          <label className="field"><span>Model (optional)</span>
+          <input value={settings.aiVideoModel || ''} placeholder="Model name"
             onChange={event => setSettings(current => ({ ...current, aiVideoModel: event.target.value }))}
-            onBlur={() => saveProvider({})} />
+            onBlur={() => saveProvider({})} /></label>
         </div>
       </div>
 
@@ -803,8 +892,8 @@ function SettingsPage({ notify, user, onLogout }) {
   if (!settings) return <section className="page"><h1>Settings</h1><p className="muted">Loading…</p></section>;
   return (
     <section className="page">
-      <h1>Settings</h1>
-      <p className="muted">Posting cadence and defaults. Schedule plans can override per account.</p>
+      <PageHead title="Settings"
+        intro="Default posting times. A schedule plan on the Accounts page can use different times." />
       <div className="card">
         <div className="plan-grid">
           <label className="field"><span>Posts per day</span>
@@ -885,7 +974,7 @@ function App() {
   const [user, setUser] = useState(undefined);
   const [view, setView] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('view');
-    return VIEWS.some(([id]) => id === requested) ? requested : 'create';
+    return VIEWS.some(([id]) => id === requested) ? requested : 'accounts';
   });
   const [toasts, setToasts] = useState([]);
   const toastId = useRef(0);
@@ -912,10 +1001,10 @@ function App() {
     <div className="shell">
       <header className="topbar">
         <strong className="brand">Shorts Factory</strong>
-        <nav>
-          {VIEWS.map(([id, label]) => (
+        <nav aria-label="Main">
+          {VIEWS.map(([id, label, sub]) => (
             <button key={id} type="button" className={view === id ? 'nav active' : 'nav'}
-              onClick={() => setView(id)}>{label}</button>
+              onClick={() => setView(id)}><strong>{label}</strong><small>{sub}</small></button>
           ))}
         </nav>
       </header>
@@ -926,6 +1015,12 @@ function App() {
         {view === 'setup' && <SetupPage notify={notify} />}
         {view === 'settings' && <SettingsPage notify={notify} user={user} onLogout={logout} />}
       </main>
+      <nav className="bottom-nav" aria-label="Main">
+        {VIEWS.map(([id, label, sub]) => (
+          <button key={id} type="button" className={view === id ? 'active' : ''}
+            onClick={() => setView(id)}><strong>{label}</strong><small>{sub}</small></button>
+        ))}
+      </nav>
       <Toasts toasts={toasts} />
       <DialogHost />
     </div>
