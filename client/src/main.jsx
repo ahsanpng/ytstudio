@@ -1,7 +1,6 @@
-// New system interface. Three flows only:
-// 1) Reference video -> new AI video -> post.
-// 2) Account link -> bulk fetch -> schedule plan.
-// 3) Queue / schedule with pause, resume, retry.
+// Six-step system interface:
+// 1 Load account videos -> 2 Save in system -> 3 Generate (Muse extension
+// or AI API) -> 4 Copyright test -> 5 Schedule -> 6 Upload at slot time.
 // All logic lives in the backend; this file only renders and sends input.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -20,6 +19,30 @@ const fmtDate = value => value ? new Date(value).toLocaleString('en-GB', {
 }) : '—';
 const stageLabel = stage => String(stage || '').replaceAll('_', ' ')
   .replace(/\b\w/g, letter => letter.toUpperCase());
+const STEPS = ['Load', 'Save', 'Generate', 'Copyright test', 'Schedule', 'Upload'];
+const stageStep = stage => ({
+  loaded: 2, downloading: 2, downloaded: 2, seo_extracted: 2,
+  ai_recreating: 3, rendering: 3, copyright_check: 4, held: 4,
+  scheduled: 5, uploaded: 6, failed: 3, needs_check: 6
+}[stage] || 1);
+function Stepper({ current = 1, done = false }) {
+  return (
+    <ol className="stepper" aria-label="System steps">
+      {STEPS.map((label, index) => (
+        <li key={label} className={
+          done || index + 1 < current ? 'step done' : index + 1 === current ? 'step current' : 'step'}>
+          <span className="step-dot">{done || index + 1 < current ? '✓' : index + 1}</span>
+          <span>{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+const fmtDuration = seconds => {
+  const total = Number(seconds) || 0;
+  if (!total) return '';
+  return `${Math.floor(total / 60)}:${String(Math.round(total % 60)).padStart(2, '0')}`;
+};
 const fmtViews = value => {
   const number = Number(value) || 0;
   if (number >= 1e6) return `${(number / 1e6).toFixed(1)}M views`;
@@ -74,7 +97,9 @@ function Toasts({ toasts }) {
 }
 
 function VideoCard({ post, selected, onToggle, onPreview }) {
-  const views = fmtViews(post.metrics?.views);
+  const views = fmtViews(post.views ?? post.metrics?.views);
+  const likes = Number(post.likes ?? post.metrics?.likes) || 0;
+  const duration = fmtDuration(post.durationSeconds ?? post.metrics?.durationSeconds);
   return (
     <article className={`video-card ${selected ? 'selected' : ''}`}>
       <button type="button" className="thumb" onClick={() => onPreview(post)}
@@ -83,10 +108,16 @@ function VideoCard({ post, selected, onToggle, onPreview }) {
           ? <img src={post.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
           : <span className="thumb-empty">▶</span>}
         <span className="play">▶</span>
+        {duration && <span className="duration-badge">{duration}</span>}
       </button>
       <div className="video-meta">
         <strong title={post.title}>{post.title || 'Video'}</strong>
-        <span>{[views, post.publishedAt ? fmtDate(post.publishedAt) : ''].filter(Boolean).join(' · ')}</span>
+        <span>{[views, likes ? `${likes.toLocaleString()} likes` : '',
+          post.publishedAt ? fmtDate(post.publishedAt) : ''].filter(Boolean).join(' · ')}</span>
+        {post.savedState && <span className={`pill state-${post.savedState}`}>
+          {post.savedState === 'new' ? 'Saved · new'
+            : post.savedState === 'done' ? 'Done' : `Queued${post.queueStage ? ` · ${stageLabel(post.queueStage)}` : ''}`}
+        </span>}
       </div>
       {onToggle && (
         <CustomCheckbox checked={Boolean(selected)} onChange={() => onToggle(post.id)} label="Select" />
@@ -117,6 +148,90 @@ function PreviewModal({ post, onClose }) {
             : <p className="muted">No preview.</p>}
         {url && <a className="btn" href={url} target="_blank" rel="noreferrer">Open post</a>}
       </div>
+    </div>
+  );
+}
+
+// Step 3 route: Muse extension (default) or any AI provider API.
+function RouteSelector({ notify, compact = false }) {
+  const [settings, setSettings] = useState(null);
+  useEffect(() => {
+    api('/api/dashboard').then(data => setSettings(data.settings || {})).catch(() => {});
+  }, []);
+  if (!settings) return null;
+  const route = settings.generationRoute || (settings.aiVideoProvider ? 'ai_api' : 'extension');
+  const save = async patch => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    try {
+      await api('/api/settings', {
+        method: 'PUT',
+        body: {
+          generationRoute: next.generationRoute || route,
+          aiVideoProvider: next.aiVideoProvider || '',
+          aiVideoModel: next.aiVideoModel || ''
+        }
+      });
+      notify('Generation route saved.');
+    } catch (error) { notify(error.message, 'error'); }
+  };
+  return (
+    <div className={compact ? 'route-box' : 'card'}>
+      <h2>Make video with</h2>
+      <div className="row wrap">
+        <CustomSelect value={route} ariaLabel="Generation route"
+          onChange={value => save({ generationRoute: value })} options={[
+            { value: 'extension', label: 'Muse extension (default)' },
+            { value: 'ai_api', label: 'AI API' }
+          ]} />
+        {route === 'ai_api' && (
+          <>
+            <CustomSelect value={settings.aiVideoProvider || ''} ariaLabel="AI video provider"
+              onChange={value => save({ generationRoute: 'ai_api', aiVideoProvider: value })} options={[
+                { value: '', label: 'Choose provider' }, { value: 'runway', label: 'Runway' },
+                { value: 'luma', label: 'Luma' }, { value: 'kling', label: 'Kling' },
+                { value: 'custom', label: 'Custom endpoint' }
+              ]} />
+            <input value={settings.aiVideoModel || ''} placeholder="Model (optional)"
+              onChange={event => setSettings({ ...settings, aiVideoModel: event.target.value })}
+              onBlur={() => save({})} />
+          </>
+        )}
+      </div>
+      <p className="muted">{route === 'extension'
+        ? 'Jobs wait in the extension queue. Muse makes the video and returns it through the extension.'
+        : 'Jobs generate through the provider API. Add the AI video key in Setup.'}</p>
+    </div>
+  );
+}
+
+function HomeSummary({ notify }) {
+  const [home, setHome] = useState(null);
+  useEffect(() => {
+    api('/api/home').then(setHome).catch(() => {});
+  }, [notify]);
+  if (!home) return null;
+  const cards = [
+    ['Accounts', home.accounts], ['Saved videos', home.savedVideos],
+    ['In queue', home.inQueue], ['Scheduled', home.scheduled],
+    ['Uploaded', home.uploaded], ['Waiting to generate', home.waitingGeneration]
+  ];
+  return (
+    <div className="card">
+      <Stepper current={home.savedVideos ? 3 : 1} />
+      <div className="summary-grid">
+        {cards.map(([label, value]) => (
+          <div key={label} className="summary-card"><strong>{value}</strong><span>{label}</span></div>
+        ))}
+      </div>
+      <p className="muted">
+        Generate with: {home.generationRoute?.label}
+        {home.nextUploadAt ? ` · Next upload ${fmtDate(home.nextUploadAt)}` : ''}
+      </p>
+      {home.blockers?.length > 0 && (
+        <div className="row wrap">{home.blockers.map(text => (
+          <span key={text} className="pill warn">{text}</span>))}</div>
+      )}
     </div>
   );
 }
@@ -153,7 +268,8 @@ function CreatePage({ notify, goQueue }) {
   return (
     <section className="page">
       <h1>Create</h1>
-      <p className="muted">Give a reference video. Muse makes a new original video and posts it.</p>
+      <p className="muted">Next: give a reference video, or fetch an account in Accounts. Then generate, copyright test, schedule, upload.</p>
+      <HomeSummary notify={notify} />
       <div className="card">
         <label className="field">
           <span>Reference video link</span>
@@ -174,9 +290,11 @@ function CreatePage({ notify, goQueue }) {
           <CustomFile onFiles={submitFile} buttonText="Upload reference video" disabled={busy} />
         </div>
       </div>
+      <RouteSelector notify={notify} />
       {result?.item && (
         <div className="card">
           <strong>{result.post?.title || 'Reference video'}</strong>
+          <Stepper current={stageStep(result.item.stage)} done={result.item.stage === 'uploaded'} />
           <p className="muted">Stage: {stageLabel(result.item.stage)}
             {result.item.reason ? ` — ${result.item.reason}` : ''}</p>
           <button type="button" className="btn" onClick={goQueue}>Open queue</button>
@@ -194,7 +312,12 @@ function AccountsPage({ notify, goQueue }) {
   const [posts, setPosts] = useState([]);
   const [total, setTotal] = useState(0);
   const [selected, setSelected] = useState(new Set());
+  const [selectAll, setSelectAll] = useState(false);
   const [sort, setSort] = useState('all');
+  const [search, setSearch] = useState('');
+  const [stateFilter, setStateFilter] = useState('all');
+  const [counts, setCounts] = useState(null);
+  const [loadingPosts, setLoadingPosts] = useState(false);
   const [preview, setPreview] = useState(null);
   const [perDay, setPerDay] = useState(2);
   const [startDate, setStartDate] = useState('');
@@ -208,12 +331,25 @@ function AccountsPage({ notify, goQueue }) {
   }, []);
   useEffect(() => { loadSources().catch(() => {}); }, [loadSources]);
 
-  const loadPosts = useCallback(async (sourceId, nextSort = 'all', offset = 0) => {
-    const data = await api(
-      `/api/source-posts?sourceId=${encodeURIComponent(sourceId)}&sort=${nextSort}&limit=100&offset=${offset}`);
-    setPosts(current => (offset ? [...current, ...data.posts] : data.posts));
-    setTotal(data.total);
+  const loadPosts = useCallback(async (sourceId, options = {}) => {
+    const { sort: nextSort = 'all', search: nextSearch = '', state: nextState = 'all', offset = 0 } = options;
+    setLoadingPosts(true);
+    try {
+      const query = new URLSearchParams({
+        sourceId, sort: nextSort, state: nextState, limit: '100', offset: String(offset)
+      });
+      if (nextSearch.trim()) query.set('search', nextSearch.trim());
+      const data = await api(`/api/source-posts?${query}`);
+      setPosts(current => (offset ? [...current, ...data.posts] : data.posts));
+      setTotal(data.total);
+      setCounts(data.counts || null);
+    } finally { setLoadingPosts(false); }
   }, []);
+  const reload = (patch = {}) => {
+    if (!source) return;
+    loadPosts(source.id, { sort, search, state: stateFilter, ...patch })
+      .catch(error => notify(error.message, 'error'));
+  };
 
   const fetchAccount = async () => {
     if (!link.trim()) return notify('Paste an account link.', 'error');
@@ -221,24 +357,24 @@ function AccountsPage({ notify, goQueue }) {
     try {
       const data = await api('/api/channels/load', { method: 'POST', body: { url: link.trim() } });
       setSource(data.source);
-      setSelected(new Set());
-      setSort('all');
+      setSelected(new Set()); setSelectAll(false);
+      setSort('all'); setSearch(''); setStateFilter('all');
       await loadSources();
-      await loadPosts(data.source.id, 'all');
+      await loadPosts(data.source.id);
       notify(data.note || `Loaded ${data.total} videos.`);
     } catch (error) { notify(error.message, 'error'); } finally { setBusy(false); }
   };
   const openSource = async item => {
     setSource(item);
-    setSelected(new Set());
-    setSort('all');
-    try { await loadPosts(item.id, 'all'); } catch (error) { notify(error.message, 'error'); }
+    setSelected(new Set()); setSelectAll(false);
+    setSort('all'); setSearch(''); setStateFilter('all');
+    try { await loadPosts(item.id); } catch (error) { notify(error.message, 'error'); }
   };
-  const toggle = id => setSelected(current => {
+  const toggle = id => { setSelectAll(false); setSelected(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
-  });
+  }); };
   const createPlan = async useAll => {
     if (!source) return;
     if (!useAll && !selected.size) return notify('Select videos first, or use all.', 'error');
@@ -256,7 +392,8 @@ function AccountsPage({ notify, goQueue }) {
   return (
     <section className="page">
       <h1>Accounts</h1>
-      <p className="muted">Paste an account link. System fetches all videos, recreates each, and schedules posts.</p>
+      <p className="muted">Step 1-2: paste an account link. System loads all videos and saves them here. Then select and schedule.</p>
+      <Stepper current={source ? 2 : 1} />
       <div className="card">
         <div className="row grow">
           <input value={link} onChange={event => setLink(event.target.value)}
@@ -282,18 +419,44 @@ function AccountsPage({ notify, goQueue }) {
         <>
           <div className="card">
             <div className="row wrap">
-              <strong>{total} videos</strong>
-              <span className="muted">{selected.size} selected</span>
+              <strong>{counts ? counts.all : total} saved videos</strong>
+              {counts && <span className="muted">
+                {counts.new} new · {counts.queued} queued · {counts.done} done · showing {total}
+              </span>}
+              <span className="muted">{selectAll ? 'All selected' : `${selected.size} selected`}</span>
+            </div>
+            <div className="row wrap">
+              <input value={search} placeholder="Search saved videos"
+                onChange={event => setSearch(event.target.value)}
+                onKeyDown={event => event.key === 'Enter' && reload({ search })} />
+              <button type="button" className="btn" onClick={() => reload({ search })}>Search</button>
               <CustomSelect value={sort} ariaLabel="Sort videos" options={[
                 { value: 'all', label: 'All' }, { value: 'newest', label: 'Newest' },
-                { value: 'oldest', label: 'Oldest' }, { value: 'views', label: 'Most viewed' }
-              ]} onChange={value => {
-                setSort(value);
-                loadPosts(source.id, value).catch(error => notify(error.message, 'error'));
-              }} />
-              <button type="button" className="btn"
-                onClick={() => setSelected(new Set(posts.map(post => post.id)))}>Select shown</button>
-              <button type="button" className="btn" onClick={() => setSelected(new Set())}>Clear</button>
+                { value: 'oldest', label: 'Oldest' }, { value: 'views', label: 'Most viewed' },
+                { value: 'least_views', label: 'Least viewed' }, { value: 'most_liked', label: 'Most liked' },
+                { value: 'longest', label: 'Longest' }, { value: 'shortest', label: 'Shortest' }
+              ]} onChange={value => { setSort(value); reload({ sort: value }); }} />
+              <CustomSelect value={stateFilter} ariaLabel="Filter by state" options={[
+                { value: 'all', label: 'All states' }, { value: 'new', label: 'New' },
+                { value: 'queued', label: 'Queued' }, { value: 'done', label: 'Done' }
+              ]} onChange={value => { setStateFilter(value); reload({ state: value }); }} />
+            </div>
+            <div className="row wrap">
+              <button type="button" className="btn" onClick={() => {
+                setSelectAll(false); setSelected(new Set(posts.map(post => post.id)));
+              }}>Select shown</button>
+              <button type="button" className="btn" onClick={() => setSelectAll(true)}>Select all</button>
+              <button type="button" className="btn" onClick={() => {
+                setSelectAll(false); setSelected(new Set());
+              }}>Select none</button>
+              <button type="button" className="btn" disabled={busy} onClick={async () => {
+                setBusy(true);
+                try {
+                  const data = await api(`/api/sources/${encodeURIComponent(source.id)}/check`, { method: 'POST', body: {} });
+                  notify(data.note || 'Checked for new videos.');
+                  reload();
+                } catch (error) { notify(error.message, 'error'); } finally { setBusy(false); }
+              }}>Check for new videos</button>
             </div>
             <div className="plan-grid">
               <label className="field"><span>Posts per day</span>
@@ -309,11 +472,16 @@ function AccountsPage({ notify, goQueue }) {
               <button type="button" className="btn primary" disabled={busy} onClick={() => createPlan(false)}>
                 Recreate selected + schedule
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => createPlan(true)}>
+              <button type="button" className="btn" disabled={busy || !selectAll}
+                onClick={() => createPlan(true)}>
                 Recreate all + schedule
               </button>
             </div>
           </div>
+          {loadingPosts && <p className="muted">Loading saved videos…</p>}
+          {!loadingPosts && !posts.length && (
+            <p className="muted">No saved videos match. Clear search/filter, or fetch the account again.</p>
+          )}
           <div className="video-grid">
             {posts.map(post => (
               <VideoCard key={post.id} post={post} selected={selected.has(post.id)}
@@ -322,7 +490,9 @@ function AccountsPage({ notify, goQueue }) {
           </div>
           {posts.length < total && (
             <button type="button" className="btn"
-              onClick={() => loadPosts(source.id, sort, posts.length)}>Load more</button>
+              onClick={() => loadPosts(source.id, { sort, search, state: stateFilter, offset: posts.length })}>
+              Load more ({posts.length} of {total})
+            </button>
           )}
         </>
       )}
@@ -335,6 +505,7 @@ function QueuePage({ notify }) {
   const [items, setItems] = useState([]);
   const [counts, setCounts] = useState({});
   const [paused, setPaused] = useState(false);
+  const [queueInfo, setQueueInfo] = useState({});
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
 
@@ -343,6 +514,7 @@ function QueuePage({ notify }) {
     setItems(data.items || []);
     setCounts(data.counts || {});
     setPaused(Boolean(data.paused));
+    setQueueInfo(data);
   }, []);
   useEffect(() => { load().catch(error => notify(error.message, 'error')); }, [load, notify]);
 
@@ -358,7 +530,18 @@ function QueuePage({ notify }) {
   return (
     <section className="page">
       <h1>Queue</h1>
+      <p className="muted">Steps 3-6: generate, copyright test, schedule, then upload at the slot time.</p>
       <div className="card">
+        <Stepper current={items.length ? 3 : 1} />
+        <p className="muted">
+          Generate with: {queueInfo.generationRoute?.label || 'Muse extension'}
+          {queueInfo.nextUploadAt ? ` · Next upload ${fmtDate(queueInfo.nextUploadAt)}` : ''}
+          {queueInfo.uploaded ? ` · ${queueInfo.uploaded} uploaded` : ''}
+        </p>
+        {queueInfo.blockers?.length > 0 && (
+          <div className="row wrap">{queueInfo.blockers.map(text => (
+            <span key={text} className="pill warn">{text}</span>))}</div>
+        )}
         <div className="row wrap">
           <strong>{items.length} in queue</strong>
           {Object.entries(counts).filter(([, count]) => count > 0).map(([stage, count]) => (
@@ -387,7 +570,16 @@ function QueuePage({ notify }) {
               <span className="muted">
                 {stageLabel(item.stage)}
                 {item.scheduledAt || item.plannedPublishAt
-                  ? ` · ${fmtDate(item.scheduledAt || item.plannedPublishAt)}` : ''}
+                  ? ` · ${item.stage === 'uploaded' ? 'Uploaded' : 'Upload'} ${fmtDate(item.scheduledAt || item.plannedPublishAt)}` : ''}
+              </span>
+              <Stepper current={stageStep(item.stage)} done={item.stage === 'uploaded'} />
+              <span className="row wrap">
+                {item.copyright?.score !== null && item.copyright?.score !== undefined
+                  ? <span className={`pill ${item.copyright.passed ? 'ok-pill' : 'warn'}`}>
+                      Copyright test: risk {item.copyright.score}/100 ({item.copyright.level})
+                      {item.copyright.passed ? ' · passed' : ' · held'}
+                    </span>
+                  : <span className="pill">Copyright test: pending</span>}
               </span>
               {item.reason && <span className="muted">{item.reason}</span>}
               {item.youtubeUrl && <a href={item.youtubeUrl} target="_blank" rel="noreferrer">Watch on YouTube</a>}
@@ -467,7 +659,10 @@ function SetupPage({ notify }) {
     try {
       await api('/api/settings', {
         method: 'PUT',
-        body: { aiVideoProvider: next.aiVideoProvider || '', aiVideoModel: next.aiVideoModel || '' }
+        body: {
+          generationRoute: next.aiVideoProvider ? 'ai_api' : (next.generationRoute || 'extension'),
+          aiVideoProvider: next.aiVideoProvider || '', aiVideoModel: next.aiVideoModel || ''
+        }
       });
       notify('Saved.');
     } catch (error) { notify(error.message, 'error'); }
@@ -495,6 +690,7 @@ function SetupPage({ notify }) {
   return (
     <section className="page">
       <h1>Setup</h1>
+      <p className="muted">Connect the channel and choose how videos are made. Everything else runs itself.</p>
       <div className="card">
         <h2>YouTube channel</h2>
         {youtube?.connected
@@ -555,13 +751,14 @@ function SetupPage({ notify }) {
         </div>
       </div>
 
+      <RouteSelector notify={notify} />
       <div className="card">
         <h2>AI video provider</h2>
-        <p className="muted">Optional. Without a key, jobs go to the Muse extension.</p>
+        <p className="muted">Only for the AI API route. Muse extension needs no key.</p>
         <div className="row wrap">
           <CustomSelect value={settings.aiVideoProvider || ''} ariaLabel="AI video provider"
             onChange={value => saveProvider({ aiVideoProvider: value })} options={[
-              { value: '', label: 'Muse extension' }, { value: 'runway', label: 'Runway' },
+              { value: '', label: 'Choose provider' }, { value: 'runway', label: 'Runway' },
               { value: 'luma', label: 'Luma' }, { value: 'kling', label: 'Kling' },
               { value: 'custom', label: 'Custom endpoint' }
             ]} />
@@ -607,6 +804,7 @@ function SettingsPage({ notify, user, onLogout }) {
   return (
     <section className="page">
       <h1>Settings</h1>
+      <p className="muted">Posting cadence and defaults. Schedule plans can override per account.</p>
       <div className="card">
         <div className="plan-grid">
           <label className="field"><span>Posts per day</span>

@@ -3,18 +3,26 @@
 English-only frontend, interface only. All logic lives in the backend repo
 `ahsanpng/ytstudio-indol`; this site calls same-origin `/api` (proxied).
 
-## Three flows
+## Six steps
 
-1. **Create** — give a reference video (link or upload). The system extracts
-   topic/SEO, builds a script package, Muse generates a new original video
-   (Chrome extension, or an AI video provider key), copyright/fact gates run,
-   then it posts now or at the scheduled time.
-2. **Accounts** — paste a TikTok/YouTube/Instagram/Facebook account link.
-   The backend bulk-fetches all videos (yt-dlp). Select videos or all, set
-   posts per day + start date + time + timezone, and the system recreates
-   each oldest-first and schedules the posts.
-3. **Queue** — every job with stage, planned/scheduled time, and reason.
-   Run now, pause/resume, retry held/failed.
+1. **Load** — paste a TikTok/YouTube/Instagram/Facebook account link
+   (Accounts) or a reference video (Create). The backend loads all videos
+   itself (yt-dlp).
+2. **Save** — loaded videos persist per user with thumbnail/title/views/
+   likes/duration/date and a state (new/queued/done). Sort: All, Newest,
+   Oldest, Most viewed, Least viewed, Most liked, Longest, Shortest.
+   Search + state filter + select shown/all/none.
+3. **Generate** — route selector (Create/Setup): Muse extension
+   (default; job queue + token, Muse returns the video through the
+   extension) or AI API (Runway/Luma/Kling/custom, write-only key).
+4. **Copyright test** — every generated video is checked before schedule;
+   risk score shows on the queue item, high risk is held with reason.
+5. **Schedule** — posts/day, start date, times, timezone; queue shows the
+   planned time per video.
+6. **Upload** — backend cron/auto-check uploads to the connected YouTube
+   channel at the slot time; queue shows the YouTube link or the blocker.
+
+Pages: Create (home summary + stepper), Accounts, Queue, Setup, Settings.
 
 Plus **Setup** (connect YouTube, Muse extension token, write-only keys)
 and minimal **Settings**.

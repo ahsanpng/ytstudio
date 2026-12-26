@@ -15,10 +15,11 @@ test('only the five new pages exist', () => {
   for (const label of ['Create', 'Accounts', 'Queue', 'Setup', 'Settings']) {
     assert.ok(main.includes(`'${label}'`), `missing page ${label}`);
   }
-  for (const old of ['Dashboard', 'Watch Accounts', 'Management', 'Copyright',
-    'Automation', 'Media tools', 'Help Center', 'Idea Lab']) {
+  for (const old of ['Watch Accounts', 'Media tools', 'Help Center', 'Idea Lab']) {
     assert.ok(!main.includes(old), `old page still present: ${old}`);
   }
+  // Nav is exactly the five pages (stepper labels are not pages).
+  assert.match(main, /const VIEWS = \[\s*\['create', 'Create'\], \['accounts', 'Accounts'\], \['queue', 'Queue'\],\s*\['setup', 'Setup'\], \['settings', 'Settings'\]\s*\]/);
 });
 
 test('three flows call the backend endpoints', () => {
@@ -69,4 +70,21 @@ test('api proxy stays same-origin to the backend', () => {
   const rewrite = vercel.rewrites.find(entry => entry.source === '/api/:path*');
   assert.ok(rewrite);
   assert.match(rewrite.destination, /ytstudio-indol\.vercel\.app\/api/);
+});
+
+test('six-step flow is visible: stepper, route selector, sorts, state filter', () => {
+  for (const label of ['Load', 'Save', 'Generate', 'Copyright test', 'Schedule', 'Upload']) {
+    assert.ok(main.includes(`'${label}'`), `missing step ${label}`);
+  }
+  for (const text of [
+    'Muse extension (default)', 'AI API', 'generationRoute',
+    'Least viewed', 'Most liked', 'Longest', 'Shortest',
+    'All states', 'Select shown', 'Select all', 'Select none',
+    'Search saved videos', 'Saved videos', 'Waiting to generate',
+    'Copyright test: risk', '/api/home', 'state: nextState'
+  ]) {
+    assert.ok(main.includes(text), `missing six-step UI: ${text}`);
+  }
+  assert.match(styles, /\.stepper/);
+  assert.match(styles, /\.summary-grid/);
 });
