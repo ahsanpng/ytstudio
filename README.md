@@ -1,31 +1,31 @@
-# Shorts Factory (new system)
+# Shorts Factory
 
 English-only frontend, interface only. All logic lives in the backend repo
 `ahsanpng/ytstudio-indol`; this site calls same-origin `/api` (proxied).
 
-## Six steps
+## Three tabs
 
-1. **Load** — paste a TikTok/YouTube/Instagram/Facebook account link
-   (Accounts) or a reference video (Create). The backend loads all videos
-   itself (yt-dlp).
-2. **Save** — loaded videos persist per user with thumbnail/title/views/
-   likes/duration/date and a state (new/queued/done). Sort: All, Newest,
-   Oldest, Most viewed, Least viewed, Most liked, Longest, Shortest.
-   Search + state filter + select shown/all/none.
-3. **Generate** — route selector (Create/Setup): Muse extension
-   (default; job queue + token, Muse returns the video through the
-   extension) or AI API (Runway/Luma/Kling/custom, write-only key).
-4. **Copyright test** — every generated video is checked before schedule;
-   risk score shows on the queue item, high risk is held with reason.
-5. **Schedule** — posts/day, start date, times, timezone; queue shows the
-   planned time per video.
-6. **Upload** — backend cron/auto-check uploads to the connected YouTube
-   channel at the slot time; queue shows the YouTube link or the blocker.
+- **Make Videos** — one wizard page, 4 numbered steps top to bottom:
+  1. Paste an account link → **Load all videos** (backend loads and saves
+     every video itself), or make from one video link/file.
+  2. Tick the saved videos you want (search, sort, Select all, sticky
+     selected count).
+  3. Choose schedule (videos per day, start date, upload time, timezone)
+     and who makes the videos: **Muse makes it** (Chrome extension,
+     default) or **AI API makes it** (Runway/Luma/Kling/custom key).
+  4. One big **Start** button. Videos are made new, copyright tested,
+     then uploaded at their scheduled times.
+- **My Queue** — plain status per video (Waiting for Muse, Making video,
+  Copyright test passed/held, Scheduled for…, Uploaded + YouTube link),
+  progress bar, Pause/Resume, Refresh.
+- **Setup** — checklist: 1 Connect YouTube (Google steps + copyable
+  redirect URI when not ready), 2 Who makes the videos (extension token
+  or AI API provider/key), 3 Defaults, 4 Keys (write-only).
 
-Pages: Create (home summary + stepper), Accounts, Queue, Setup, Settings.
-
-Plus **Setup** (connect YouTube, Muse extension token, write-only keys)
-and minimal **Settings**.
+Light theme, big text, custom controls only (no native dropdowns/
+checkboxes/date/time pickers), sticky header, mobile bottom nav.
+Work survives tab switches and reloads (keep-alive pages + saved
+selection/form state, hash routing `#make #queue #setup`).
 
 ## Muse extension
 
