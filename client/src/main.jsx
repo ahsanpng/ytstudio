@@ -138,7 +138,7 @@ function Step({ number, title, state, children }) {
 function MakeVideos({ notify, goQueue }) {
   const saved = useRef(readSaved(WIZARD_KEY, {
     link: '', sourceId: '', selected: [], selectAll: false, sort: 'newest',
-    search: '', perDay: 2, startDate: '', time: '19:00', timezone: 'Asia/Karachi',
+    search: '', perDay: 1, startDate: '', time: '19:00', timezone: 'Asia/Karachi',
     route: 'extension', refLink: '', scheduleTouched: false
   })).current;
   const [link, setLink] = useState(saved.link || '');
@@ -151,7 +151,7 @@ function MakeVideos({ notify, goQueue }) {
   const [selectAll, setSelectAll] = useState(Boolean(saved.selectAll));
   const [sort, setSort] = useState(saved.sort || 'newest');
   const [search, setSearch] = useState(saved.search || '');
-  const [perDay, setPerDay] = useState(saved.perDay || 2);
+  const [perDay, setPerDay] = useState(saved.perDay || 1);
   const [startDate, setStartDate] = useState(saved.startDate || '');
   const [time, setTime] = useState(saved.time || '19:00');
   const [timezone, setTimezone] = useState(saved.timezone || 'Asia/Karachi');
@@ -162,6 +162,8 @@ function MakeVideos({ notify, goQueue }) {
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [preview, setPreview] = useState(null);
   const [started, setStarted] = useState(null);
+  const [fullAuto, setFullAuto] = useState([]);
+  const [manualOpen, setManualOpen] = useState(false);
 
   useEffect(() => {
     writeSaved(WIZARD_KEY, {
@@ -192,6 +194,13 @@ function MakeVideos({ notify, goQueue }) {
     setSources(data.sources || []);
     return data.sources || [];
   }, []);
+
+  const loadFullAuto = useCallback(async () => {
+    const data = await api('/api/full-auto');
+    setFullAuto(data.accounts || []);
+    return data.accounts || [];
+  }, []);
+  useEffect(() => { loadFullAuto().catch(() => {}); }, [loadFullAuto]);
 
   // Restore the open account + selection after a reload.
   useEffect(() => {
@@ -279,6 +288,33 @@ function MakeVideos({ notify, goQueue }) {
     } catch (error) { notify(error.message, 'error'); } finally { setBusy(''); }
   };
 
+  // Full Auto: one press. Backend loads, saves, queues all oldest-first,
+  // copyright tests each, uploads at slot times. Nothing else to do.
+  const startFullAuto = async () => {
+    if (!link.trim()) return notify('Paste an account link first.', 'error');
+    setBusy('fullauto');
+    try {
+      const data = await api('/api/full-auto/start', {
+        method: 'POST',
+        body: { url: link.trim(), perDay, time, timezone, route, watchNew: true }
+      });
+      setStarted(data.note);
+      notify(data.note);
+      await loadFullAuto();
+      await loadSources();
+    } catch (error) { notify(error.message, 'error'); } finally { setBusy(''); }
+  };
+  const fullAutoAction = async (account, action, body = {}) => {
+    setBusy(`fa-${account.sourceId}`);
+    try {
+      const data = await api(
+        `/api/sources/${encodeURIComponent(account.sourceId)}/full-auto/${action}`,
+        { method: 'POST', body });
+      notify(data.note || 'Done.');
+      await loadFullAuto();
+    } catch (error) { notify(error.message, 'error'); } finally { setBusy(''); }
+  };
+
   const makeOne = async () => {
     if (!refLink.trim()) return notify('Paste one video link first.', 'error');
     setBusy('one');
@@ -315,9 +351,100 @@ function MakeVideos({ notify, goQueue }) {
     <section className="page">
       <h1>Make videos</h1>
       <p className="intro">
-        Follow the 4 steps. The system loads videos, makes new original videos,
-        runs a copyright test, then uploads them on your schedule.
+        Paste an account link and press one button. The system loads every
+        video, makes new original videos, copyright tests each one, and
+        uploads them on schedule. You do nothing else.
       </p>
+
+      <section className="step-card current full-auto-box" aria-label="Full Auto">
+        <div className="step-head">
+          <span className="step-number">▶</span>
+          <h2>Full Auto — everything automatic</h2>
+          <span className="badge now">Recommended</span>
+        </div>
+        <label className="field">
+          <span>Account link</span>
+          <input value={link} onChange={event => setLink(event.target.value)}
+            placeholder="https://www.tiktok.com/@username"
+            onKeyDown={event => event.key === 'Enter' && startFullAuto()} />
+          <small>TikTok, YouTube, Instagram or Facebook profile link. All its videos load, save and queue oldest-first.</small>
+        </label>
+        <div className="schedule-grid">
+          <label className="field">
+            <span>Videos per day</span>
+            <CustomNumber value={perDay} min={1} max={10} ariaLabel="Videos per day"
+              onChange={value => setPerDay(value)} />
+          </label>
+          <label className="field">
+            <span>Upload time</span>
+            <CustomTime value={time} ariaLabel="Upload time"
+              onChange={value => setTime(value)} />
+          </label>
+          <label className="field">
+            <span>Timezone</span>
+            <input value={timezone} onChange={event => setTimezone(event.target.value)} />
+          </label>
+        </div>
+        <p className="field-label">Who makes the new videos?</p>
+        <div className="route-cards" role="radiogroup" aria-label="Who makes the new videos">
+          <button type="button" role="radio" aria-checked={route === 'extension'}
+            className={`route-card ${route === 'extension' ? 'active' : ''}`}
+            onClick={() => saveRoute('extension')}>
+            <strong>Muse makes it</strong>
+            <span>Through the Chrome extension. No API key needed.</span>
+          </button>
+          <button type="button" role="radio" aria-checked={route === 'ai_api'}
+            className={`route-card ${route === 'ai_api' ? 'active' : ''}`}
+            onClick={() => saveRoute('ai_api')}>
+            <strong>AI API makes it</strong>
+            <span>Runway, Luma, Kling or a custom API. Add the key in Setup.</span>
+          </button>
+        </div>
+        <button type="button" className="btn primary huge" disabled={busy === 'fullauto'}
+          onClick={startFullAuto}>
+          {busy === 'fullauto'
+            ? 'Starting Full Auto… loading all videos, this can take a minute'
+            : 'Start Full Auto'}
+        </button>
+        <small className="hint">
+          New videos on this account will add to the queue automatically.
+        </small>
+        {fullAuto.map(account => (
+          <div key={account.sourceId} className="full-auto-summary">
+            <strong>{account.platform}: {account.name || account.handle}</strong>
+            <div className="summary-grid">
+              <span><b>{account.totalVideos}</b> videos</span>
+              <span><b>{account.done}</b> done</span>
+              <span><b>{account.queued}</b> in queue</span>
+              <span>Next upload: <b>{account.nextUploadAt ? fmtDate(account.nextUploadAt) : '—'}</b></span>
+              <span>{account.config
+                ? `${account.config.perDay}/day at ${account.config.time} (${account.config.timezone})`
+                : ''}</span>
+              <span>{account.paused ? 'Paused' : 'Running'}</span>
+            </div>
+            <CustomCheckbox checked={Boolean(account.watching)}
+              label="Watching this account: new videos add automatically"
+              onChange={value => fullAutoAction(account, 'watch', { watchNew: value })} />
+            <div className="row wrap">
+              {account.paused
+                ? <button type="button" className="btn primary"
+                    disabled={busy === `fa-${account.sourceId}`}
+                    onClick={() => fullAutoAction(account, 'resume')}>Resume Full Auto</button>
+                : <button type="button" className="btn"
+                    disabled={busy === `fa-${account.sourceId}`}
+                    onClick={() => fullAutoAction(account, 'pause')}>Pause Full Auto</button>}
+              <button type="button" className="btn" onClick={goQueue}>See progress in My Queue</button>
+              <button type="button" className="btn" onClick={() => loadFullAuto().catch(() => {})}>Refresh status</button>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <button type="button" className="btn manual-toggle" aria-expanded={manualOpen}
+        onClick={() => setManualOpen(open => !open)}>
+        {manualOpen ? 'Hide manual choices' : 'Choose videos myself (optional)'}
+      </button>
+      {manualOpen && (<>
 
       <Step number={1} title="Paste an account link" state={stepState(1)}>
         <label className="field">
@@ -522,6 +649,7 @@ function MakeVideos({ notify, goQueue }) {
           </>
         )}
       </Step>
+      </>)}
       <PreviewModal post={preview} onClose={() => setPreview(null)} />
     </section>
   );
@@ -634,7 +762,7 @@ function MyQueue({ notify, refreshKey = 0 }) {
         {!items.length && (
           <div className="empty">
             <strong>Nothing here yet</strong>
-            <p>Go to Make Videos, load an account, tick videos and press Start.</p>
+            <p>Go to Make Videos, paste an account link and press Start Full Auto.</p>
           </div>
         )}
       </div>

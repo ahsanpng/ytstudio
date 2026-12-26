@@ -99,3 +99,16 @@ test('no native select/checkbox/date/time controls', () => {
   assert.ok(main.includes('CustomDate'));
   assert.ok(main.includes('CustomTime'));
 });
+
+test('full auto is the default one-press flow, manual tick-select is optional', () => {
+  // Full Auto box comes before the manual wizard steps.
+  assert.ok(main.indexOf('Start Full Auto') < main.indexOf('Tick the videos you want'));
+  for (const label of [
+    'Full Auto — everything automatic', '/api/full-auto/start', '/api/full-auto',
+    'Watching this account: new videos add automatically',
+    'Pause Full Auto', 'Resume Full Auto', 'Next upload:',
+    'Choose videos myself (optional)', 'manualOpen'
+  ]) assert.ok(main.includes(label), label);
+  assert.ok(main.includes('perDay: 1'));
+  assert.ok(css.includes('.full-auto-summary'));
+});

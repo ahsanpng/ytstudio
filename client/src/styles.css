@@ -420,3 +420,14 @@ code { background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; fon
   .btn.huge { width: 100%; justify-content: center; }
   .toasts { bottom: 84px; }
 }
+
+/* Full Auto one-box + live summary */
+.full-auto-box { border-width: 3px; }
+.full-auto-box .hint { display: block; margin-top: 8px; }
+.full-auto-summary {
+  margin-top: 18px; padding: 16px; border: 2px solid var(--line);
+  border-radius: var(--radius); background: var(--green-soft);
+  display: grid; gap: 10px; font-size: 17px;
+}
+.summary-grid { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.manual-toggle { margin: 18px 0; font-size: 17px; }

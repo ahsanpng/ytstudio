@@ -5,16 +5,15 @@ English-only frontend, interface only. All logic lives in the backend repo
 
 ## Three tabs
 
-- **Make Videos** — one wizard page, 4 numbered steps top to bottom:
-  1. Paste an account link → **Load all videos** (backend loads and saves
-     every video itself), or make from one video link/file.
-  2. Tick the saved videos you want (search, sort, Select all, sticky
-     selected count).
-  3. Choose schedule (videos per day, start date, upload time, timezone)
-     and who makes the videos: **Muse makes it** (Chrome extension,
-     default) or **AI API makes it** (Runway/Luma/Kling/custom key).
-  4. One big **Start** button. Videos are made new, copyright tested,
-     then uploaded at their scheduled times.
+- **Make Videos** — **Full Auto by default**: one box at the top (account
+  link + videos per day + upload time, prefilled 1/day 7 PM) and one huge
+  **Start Full Auto** button. The backend loads and saves every video,
+  queues all oldest-first with schedule slots, makes each new video
+  (Muse extension default, or AI API), copyright tests it, and uploads
+  at its slot time. New videos on the account add automatically
+  (watch toggle per account). Live summary per account: total, done,
+  in queue, next upload, Pause/Resume Full Auto. Manual tick-select is a
+  collapsed optional section below ("Choose videos myself (optional)").
 - **My Queue** — plain status per video (Waiting for Muse, Making video,
   Copyright test passed/held, Scheduled for…, Uploaded + YouTube link),
   progress bar, Pause/Resume, Refresh.
